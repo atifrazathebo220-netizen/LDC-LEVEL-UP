@@ -20,7 +20,7 @@ aur us mein bhi yahi `ldc_bot.js` wala code paste kar dein.
 
 1. Bot ko `/start` bhejein → password **`ldc`**.
 2. Neeche buttons aa jayenge:
-   `➕ Add API` · `📋 My APIs` · `🚀 Start` · `⏹ Stop` · `▶ Aage chalayein` · `🗑 Clear APIs` · `❓ Help`
+   `➕ Add API` · `📋 My APIs` · `🚀 Start` · `⏹ Stop` · `▶ Aage chalayein` · `🗑 Clear APIs` · `🧪 Test API` · `❓ Help`
 3. API links bhejein (ek message mein kai, har line pe ek).
 4. `🚀 Start` → count likhein (jaise `100`). % usi message mein badhta rahega.
 5. Agar likha aaye "**▶ Aage chalayein** dabayein" to woh button dabayein — hosting ek run ko
@@ -37,6 +37,9 @@ Commands bhi chalti hain: `/run 100`, `/list`, `/remove 2`, `/clear`, `/stop`, `
 | `TIME_BUDGET_MS` | ek run kitni der chale (default 20000 = 20 sec) |
 
 Bot beech mein bina "Aage chalayein" ke ruk jaye to `TIME_BUDGET_MS` kam karein (jaise 10000).
+
+## API kaam na kare to
+`🧪 Test API` dabayein — har API ka asli jawab (status aur text) dikhega.
 
 ## Error aaye to
 TeleBotHost dashboard ke **Logs** ka screenshot bhejein.

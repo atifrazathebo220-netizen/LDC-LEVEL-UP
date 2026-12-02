@@ -22,12 +22,13 @@ function msgId(r) {
 }
 
 const B_ADD = "➕ Add API", B_LIST = "📋 My APIs", B_START = "🚀 Start", B_STOP = "⏹ Stop",
-      B_CONT = "▶ Aage chalayein", B_CLEAR = "🗑 Clear APIs", B_HELP = "❓ Help";
+      B_CONT = "▶ Aage chalayein", B_CLEAR = "🗑 Clear APIs", B_HELP = "❓ Help",
+      B_TEST = "🧪 Test API";
 
 // neeche wale (reply) buttons
 const MENU = {
   keyboard: [[{ text: B_ADD }, { text: B_LIST }], [{ text: B_START }, { text: B_STOP }],
-             [{ text: B_CONT }, { text: B_CLEAR }], [{ text: B_HELP }]],
+             [{ text: B_CONT }, { text: B_CLEAR }], [{ text: B_TEST }, { text: B_HELP }]],
   resize_keyboard: true
 };
 
@@ -38,7 +39,7 @@ const HELP =
   "3️⃣ Bot har API ko utni baar call karega aur % dikhayega\n" +
   "4️⃣ <b>▶ Aage chalayein</b> kahe to wahi button dabayein\n\n" +
   "<b>Commands:</b>\n/run 100 – foran start\n/list – APIs dekhein\n/remove 2 – API number 2 hatayein\n" +
-  "/clear – saari APIs hatayein\n/stop – rokein\n/logout – logout";
+  "/clear – saari APIs hatayein\n/test – har API ka asli jawab dekhein\n/stop – rokein\n/logout – logout";
 
 async function send(chatId, text, kb) {
   const p = { chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true };
@@ -103,14 +104,50 @@ function progressText(job, note) {
   return lines.join("\n");
 }
 
+// fetch ka jawab kisi bhi shakal mein ho, us se status aur text nikaalo
+async function readResponse(r) {
+  let status = r && (r.status != null ? r.status : r.statusCode);
+  let body = "";
+  try {
+    if (r && typeof r.text === "function") body = await r.text();
+    else if (r && r.body != null) body = typeof r.body === "string" ? r.body : JSON.stringify(r.body);
+    else if (r && r.data != null) body = typeof r.data === "string" ? r.data : JSON.stringify(r.data);
+    else body = JSON.stringify(r);
+  } catch (e) { body = "(jawab parh nahi saka: " + ((e && e.message) || e) + ")"; }
+  return { status: status, body: String(body == null ? "" : body) };
+}
+
 async function callOnce(url) {
   const t0 = Date.now();
   try {
-    const r = await fetch(url, { method: "GET" });
-    const ok = r.status >= 200 && r.status < 400;
-    return { ok: ok, info: "HTTP " + r.status + " " + (Date.now() - t0) + "ms" };
+    const r = await readResponse(await fetch(url, { method: "GET" }));
+    const ok = r.status == null ? true : (r.status >= 200 && r.status < 400);
+    const snippet = r.body.replace(/\s+/g, " ").slice(0, 60);
+    return { ok: ok, info: "HTTP " + (r.status == null ? "?" : r.status) + " " + (Date.now() - t0) + "ms · " + snippet };
   } catch (e) {
-    return { ok: false, info: String((e && e.message) || e).slice(0, 40) };
+    return { ok: false, info: "ERROR: " + String((e && e.message) || e).slice(0, 60) };
+  }
+}
+
+// har API ko ek dafa call karke us ka asli jawab dikhata hai
+async function testApis(chatId) {
+  const apis = await getApis(chatId);
+  if (!apis.length) return send(chatId, "❗ Pehle koi API add karein (link bhejein).", MENU);
+  if (typeof fetch !== "function") return send(chatId, "⚠️ Is hosting pe <code>fetch</code> nahi mila.", MENU);
+  await send(chatId, "🧪 " + Math.min(apis.length, 10) + " API test ho rahi hain...");
+  for (let i = 0; i < Math.min(apis.length, 10); i++) {
+    const t0 = Date.now();
+    let text;
+    try {
+      const r = await readResponse(await fetch(apis[i], { method: "GET" }));
+      text = "🧪 <b>API " + (i + 1) + "</b>\n<code>" + esc(apis[i].slice(0, 100)) + "</code>\n\n" +
+        "Status: <b>" + (r.status == null ? "?" : r.status) + "</b>   ⏱ " + (Date.now() - t0) + "ms\n" +
+        "Jawab:\n<pre>" + esc(r.body.slice(0, 700) || "(khali jawab)") + "</pre>";
+    } catch (e) {
+      text = "🧪 <b>API " + (i + 1) + "</b>\n<code>" + esc(apis[i].slice(0, 100)) + "</code>\n\n" +
+        "❌ Error: <code>" + esc(String((e && e.message) || e).slice(0, 300)) + "</code>";
+    }
+    await send(chatId, text, MENU);
   }
 }
 
@@ -234,7 +271,7 @@ async function onText(chatId, uid, text) {
   }
 
   const action = { [B_ADD]: "add", [B_LIST]: "list", [B_START]: "start", [B_STOP]: "stop",
-                   [B_CONT]: "cont", [B_CLEAR]: "clear", [B_HELP]: "help" }[text];
+                   [B_CONT]: "cont", [B_CLEAR]: "clear", [B_HELP]: "help", [B_TEST]: "test" }[text];
   if (action) return onButton(chatId, uid, action);
 
   if (text.charAt(0) === "/") {
@@ -250,6 +287,7 @@ async function onText(chatId, uid, text) {
       return send(chatId, "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):");
     }
     if (cmd === "stop") return stopJob(chatId);
+    if (cmd === "test") return testApis(chatId);
     if (cmd === "list") return list(chatId);
     if (cmd === "clear") { await setApis(chatId, []); return send(chatId, "🗑 Saari APIs hata di gayin.", MENU); }
     if (cmd === "remove") {
@@ -285,6 +323,7 @@ async function onButton(chatId, uid, data) {
   if (data === "start") { await setState(uid, "count"); return send(chatId, "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):"); }
   if (data === "stop") return stopJob(chatId);
   if (data === "cont") return continueJob(chatId);
+  if (data === "test") return testApis(chatId);
   if (data === "clear") { await setApis(chatId, []); return send(chatId, "🗑 Saari APIs hata di gayin.", MENU); }
   return send(chatId, HELP, MENU);
 }
