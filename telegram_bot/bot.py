@@ -514,11 +514,18 @@ def wait_for_telegram(token, api_url, proxy):
     attempt = 0
     while True:
         attempt += 1
+        print(f"⏳ Telegram se connect ho raha hai... (koshish #{attempt}, 15 second tak)", flush=True)
         try:
-            r = httpx.get(url, timeout=30, proxy=proxy)
+            r = httpx.get(url, timeout=httpx.Timeout(20, connect=15), proxy=proxy)
             if r.status_code == 401 or r.status_code == 404:
                 raise SystemExit("❌ Bot token galat hai. BotFather se sahi token copy karke bot.token mein daalein.")
-            data = r.json()
+            try:
+                data = r.json()
+            except ValueError:
+                print(f"\n❌ Telegram ki jagah kisi aur ne jawab diya (HTTP {r.status_code}). Shayad aap ke "
+                      "network pe Telegram block hai. VPN on karein. 15 second baad dobara try...", flush=True)
+                time.sleep(15)
+                continue
             if data.get("ok"):
                 print(f"✅ Telegram se connect ho gaya: @{data['result'].get('username')}", flush=True)
                 return
@@ -547,6 +554,7 @@ async def post_init(app: Application):
 
 
 def main():
+    print("🤖 LDC bot start ho raha hai...", flush=True)
     token = read_token()
     api_url = os.environ.get("TELEGRAM_API_URL")      # optional: self-hosted Bot API server
     proxy = read_proxy()
