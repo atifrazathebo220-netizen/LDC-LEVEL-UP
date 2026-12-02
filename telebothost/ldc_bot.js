@@ -1,5 +1,8 @@
-// ===== LDC Multi API Caller — TeleBotHost (TBL) =====
-// Command name: /lib   (helper module — users never type it)
+// =====================================================================
+//  LDC Multi API Caller — TeleBotHost, SIRF EK FILE
+//  TeleBotHost pe command ka naam:  *     (sirf ek star)
+//  Yahi poora code us command mein paste karein. Aur kuch nahi chahiye.
+// =====================================================================
 
 const PASSWORD = "ldc";        // bot ka login password
 const THREADS = 10;            // ek waqt mein kitni API calls (parallel)
@@ -18,32 +21,34 @@ function msgId(r) {
   return null;
 }
 
-const MENU = [
-  [{ text: "➕ Add API", callback_data: "add" }, { text: "📋 My APIs", callback_data: "list" }],
-  [{ text: "🚀 Start", callback_data: "start" }, { text: "⏹ Stop", callback_data: "stop" }],
-  [{ text: "🗑 Clear APIs", callback_data: "clear" }, { text: "❓ Help", callback_data: "help" }]
-];
-const STOP_KB = [[{ text: "⏹ Stop", callback_data: "stop" }]];
-const CONT_KB = [[{ text: "▶ Aage chalayein", callback_data: "cont" }, { text: "⏹ Stop", callback_data: "stop" }]];
+const B_ADD = "➕ Add API", B_LIST = "📋 My APIs", B_START = "🚀 Start", B_STOP = "⏹ Stop",
+      B_CONT = "▶ Aage chalayein", B_CLEAR = "🗑 Clear APIs", B_HELP = "❓ Help";
+
+// neeche wale (reply) buttons
+const MENU = {
+  keyboard: [[{ text: B_ADD }, { text: B_LIST }], [{ text: B_START }, { text: B_STOP }],
+             [{ text: B_CONT }, { text: B_CLEAR }], [{ text: B_HELP }]],
+  resize_keyboard: true
+};
 
 const HELP =
   "<b>LDC Multi API Caller</b>\n\n" +
   "1️⃣ API link bhejein (ek message mein kai links, har line pe ek)\n" +
   "2️⃣ 🚀 Start dabayein aur count likhein (jaise 100)\n" +
-  "3️⃣ Bot har API ko utni baar call karega aur % dikhayega\n\n" +
+  "3️⃣ Bot har API ko utni baar call karega aur % dikhayega\n" +
+  "4️⃣ <b>▶ Aage chalayein</b> kahe to wahi button dabayein\n\n" +
   "<b>Commands:</b>\n/run 100 – foran start\n/list – APIs dekhein\n/remove 2 – API number 2 hatayein\n" +
   "/clear – saari APIs hatayein\n/stop – rokein\n/logout – logout";
 
 async function send(chatId, text, kb) {
   const p = { chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true };
-  if (kb) p.reply_markup = { inline_keyboard: kb };
+  if (kb) p.reply_markup = kb;
   return msgId(await Api.sendMessage(p));
 }
 
-async function edit(chatId, mid, text, kb) {
-  if (!mid) return send(chatId, text, kb);
+async function edit(chatId, mid, text) {
+  if (!mid) return send(chatId, text);
   const p = { chat_id: chatId, message_id: mid, text: text, parse_mode: "HTML", disable_web_page_preview: true };
-  if (kb) p.reply_markup = { inline_keyboard: kb };
   try { await Api.editMessageText(p); } catch (e) { /* "message is not modified" waghera */ }
   return mid;
 }
@@ -124,7 +129,7 @@ async function startJob(chatId, count) {
     per: apis.map(function (u) { return { url: u, done: 0, ok: 0, err: 0, last: "" }; }),
     finished: false, stopped: false, mid: null, busyUntil: 0
   };
-  job.mid = await send(chatId, "🚀 Start: " + apis.length + " API × " + count + " = <b>" + job.total + "</b> calls", STOP_KB);
+  job.mid = await send(chatId, "🚀 Start: " + apis.length + " API × " + count + " = <b>" + job.total + "</b> calls");
   await db.bot.set("stop:" + chatId, false);
   await runJob(chatId, job);
 }
@@ -147,7 +152,7 @@ async function runJob(chatId, job) {
     if (now - lastEdit > PROGRESS_MS) {
       lastEdit = now;
       await db.bot.set("job:" + chatId, job);
-      await edit(chatId, job.mid, progressText(job), STOP_KB);
+      await edit(chatId, job.mid, progressText(job));
     }
   }
 
@@ -171,11 +176,11 @@ async function runJob(chatId, job) {
     job.finished = true;
     job.stopped = stopped;
     await db.bot.set("job:" + chatId, job);
-    await edit(chatId, job.mid, progressText(job), MENU);
+    await edit(chatId, job.mid, progressText(job));
   } else {
     await db.bot.set("job:" + chatId, job);
     await edit(chatId, job.mid, progressText(job,
-      "⏸ Ek run ka time poora hua. <b>▶ Aage chalayein</b> dabayein, wahin se aage chalega."), CONT_KB);
+      "⏸ Ek run ka time poora hua. Neeche <b>▶ Aage chalayein</b> dabayein, wahin se aage chalega."));
   }
 }
 
@@ -195,7 +200,8 @@ async function stopJob(chatId) {
     // run ruka hua tha (Aage chalayein ka intezar) — seedha band kar do
     job.finished = true; job.stopped = true; job.busyUntil = 0;
     await db.bot.set("job:" + chatId, job);
-    await edit(chatId, job.mid, progressText(job), MENU);
+    await edit(chatId, job.mid, progressText(job));
+    await send(chatId, "⏹ Rok diya.", MENU);
   } else {
     await send(chatId, "⏹ Rok raha hoon...");
   }
@@ -227,11 +233,16 @@ async function onText(chatId, uid, text) {
     return send(chatId, st === "password" ? "❌ Galat password. Dobara bhejein:" : "🔒 Password bhejein:");
   }
 
+  const action = { [B_ADD]: "add", [B_LIST]: "list", [B_START]: "start", [B_STOP]: "stop",
+                   [B_CONT]: "cont", [B_CLEAR]: "clear", [B_HELP]: "help" }[text];
+  if (action) return onButton(chatId, uid, action);
+
   if (text.charAt(0) === "/") {
     const parts = text.split(/\s+/);
     const cmd = parts[0].slice(1).split("@")[0].toLowerCase();
     const arg = parts[1] || "";
     await setState(uid, "");
+    if (cmd === "start") return menu(chatId);
     if (cmd === "run") {
       const num = parseInt(arg.replace(/,/g, ""), 10);
       if (num >= 1) return startJob(chatId, num);
@@ -278,4 +289,10 @@ async function onButton(chatId, uid, data) {
   return send(chatId, HELP, MENU);
 }
 
-module.exports = { onStart: onStart, onText: onText, onButton: onButton };
+// ---------- yahan se bot chalta hai ----------
+const _text = (msg && msg.text) || "";
+if (/^\/start(@\S+)?(\s|$)/i.test(_text)) {
+  await onStart(chat.id, user.id);
+} else {
+  await onText(chat.id, user.id, _text);
+}
