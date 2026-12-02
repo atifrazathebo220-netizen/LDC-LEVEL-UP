@@ -7,7 +7,7 @@ Progress (%) usi message mein live update hota hai.
 
 Token:     bot.token file mein daalein (ya BOT_TOKEN environment variable)
 Password:  ldc  (ADMIN_PASSWORD environment variable se badal sakte hain)
-Run:       pip install -r requirements.txt  &&  python bot.py
+Run:       pip install python-telegram-bot  &&  python bot.py
 """
 
 import asyncio
@@ -17,7 +17,7 @@ import os
 import re
 import time
 
-import aiohttp
+import httpx
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, RetryAfter
@@ -161,23 +161,21 @@ class Job:
 async def call_api(session, api):
     t0 = time.time()
     try:
-        async with session.get(api["url"], allow_redirects=True) as r:
-            await r.read()
-            ok = 200 <= r.status < 400
-            return ok, f"HTTP {r.status} {int((time.time() - t0) * 1000)}ms"
-    except asyncio.TimeoutError:
+        r = await session.get(api["url"])
+        ok = 200 <= r.status_code < 400
+        return ok, f"HTTP {r.status_code} {int((time.time() - t0) * 1000)}ms"
+    except httpx.TimeoutException:
         return False, "timeout"
-    except aiohttp.ClientError as e:
+    except httpx.HTTPError as e:
         return False, type(e).__name__
 
 
 async def execute(job):
     """Calls every API job.count times, interleaved so all APIs move together."""
-    timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
-    connector = aiohttp.TCPConnector(limit=job.threads)
+    limits = httpx.Limits(max_connections=job.threads, max_keepalive_connections=job.threads)
     headers = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) LDC-MultiAPI/1.0"}
-    async with aiohttp.ClientSession(timeout=timeout, connector=connector, headers=headers,
-                                     trust_env=True) as session:
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, limits=limits, headers=headers,
+                                 follow_redirects=True) as session:
         async def worker():
             n = len(job.apis)
             while not job.stopped and job.next < job.total:

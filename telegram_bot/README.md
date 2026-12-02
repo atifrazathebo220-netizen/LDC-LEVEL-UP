@@ -30,11 +30,16 @@ aap Telegram band kar dein tab bhi kaam chalta rehta hai.
 
 ### Termux (Android)
 ```
-pkg install python -y
-pip install -r requirements.txt
+pkg update -y && pkg install python -y
+pip install python-telegram-bot
+cd /storage/emulated/0/DCIM/LDC-Telegram-Bot/telegram_bot
 python bot.py
 ```
+(`cd` wala path wahi rakhein jahan aap ne zip extract ki hai.)
+
 Termux band hone se bachane ke liye pehle `termux-wake-lock` chalayein.
+
+Agar `No module named 'telegram'` aaye to matlab install wala step reh gaya, `pip install python-telegram-bot` dobara chalayein.
 
 ### PC / VPS
 ```
