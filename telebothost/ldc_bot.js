@@ -104,6 +104,13 @@ function progressText(job, note) {
   return lines.join("\n");
 }
 
+// browser jaisi request (kuch APIs sirf browser wali request maanti hain)
+const BROWSER_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-A536E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+  "Accept": "text/html,application/json,application/xhtml+xml,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9"
+};
+
 // fetch ka jawab kisi bhi shakal mein ho, us se status aur text nikaalo
 async function readResponse(r) {
   let status = r && (r.status != null ? r.status : r.statusCode);
@@ -120,7 +127,7 @@ async function readResponse(r) {
 async function callOnce(url) {
   const t0 = Date.now();
   try {
-    const r = await readResponse(await fetch(url, { method: "GET" }));
+    const r = await readResponse(await fetch(url, { method: "GET", headers: BROWSER_HEADERS }));
     const ok = r.status == null ? true : (r.status >= 200 && r.status < 400);
     const snippet = r.body.replace(/\s+/g, " ").slice(0, 60);
     return { ok: ok, info: "HTTP " + (r.status == null ? "?" : r.status) + " " + (Date.now() - t0) + "ms · " + snippet };
@@ -139,7 +146,7 @@ async function testApis(chatId) {
     const t0 = Date.now();
     let text;
     try {
-      const r = await readResponse(await fetch(apis[i], { method: "GET" }));
+      const r = await readResponse(await fetch(apis[i], { method: "GET", headers: BROWSER_HEADERS }));
       text = "🧪 <b>API " + (i + 1) + "</b>\n<code>" + esc(apis[i].slice(0, 100)) + "</code>\n\n" +
         "Status: <b>" + (r.status == null ? "?" : r.status) + "</b>   ⏱ " + (Date.now() - t0) + "ms\n" +
         "Jawab:\n<pre>" + esc(r.body.slice(0, 700) || "(khali jawab)") + "</pre>";
