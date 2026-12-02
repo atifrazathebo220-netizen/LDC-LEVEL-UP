@@ -481,6 +481,48 @@ def read_token():
     return token
 
 
+PROXY_FILE = os.path.join(HERE, "proxy.txt")
+
+
+def read_proxy():
+    """Optional proxy (agar Telegram aap ke network pe block ho). proxy.txt ya TELEGRAM_PROXY."""
+    proxy = os.environ.get("TELEGRAM_PROXY", "").strip()
+    if not proxy and os.path.exists(PROXY_FILE):
+        with open(PROXY_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    proxy = line
+                    break
+    return proxy or None
+
+
+def wait_for_telegram(token, api_url, proxy):
+    """Start se pehle check: Telegram tak pahunch rahe hain aur token sahi hai? Na ho to retry karta rehta hai."""
+    url = f"{api_url or 'https://api.telegram.org/bot'}{token}/getMe"
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            r = httpx.get(url, timeout=30, proxy=proxy)
+            if r.status_code == 401 or r.status_code == 404:
+                raise SystemExit("❌ Bot token galat hai. BotFather se sahi token copy karke bot.token mein daalein.")
+            data = r.json()
+            if data.get("ok"):
+                print(f"✅ Telegram se connect ho gaya: @{data['result'].get('username')}", flush=True)
+                return
+            print(f"⚠️ Telegram ka jawab: {data.get('description')}", flush=True)
+        except httpx.HTTPError as e:
+            print(f"\n❌ Telegram (api.telegram.org) se connect nahi ho pa raha ({type(e).__name__}). "
+                  f"Koshish #{attempt}\n"
+                  "   • Internet on hai? Browser mein koi site khol kar check karein.\n"
+                  "   • Aap ke network pe Telegram block ho sakta hai: VPN on karein (jaise 1.1.1.1 / Proton VPN)\n"
+                  "     ya proxy.txt mein proxy daalein.\n"
+                  "   • Check: Termux mein  curl -I https://api.telegram.org  chalayein.\n"
+                  "   15 second baad dobara try karunga... (rokne ke liye Ctrl+C)", flush=True)
+        time.sleep(15)
+
+
 async def post_init(app: Application):
     await app.bot.set_my_commands([
         BotCommand("start", "Menu kholein"), BotCommand("run", "Start (jaise /run 100)"),
@@ -494,10 +536,20 @@ async def post_init(app: Application):
 
 
 def main():
-    builder = ApplicationBuilder().token(read_token()).post_init(post_init).concurrent_updates(True)
+    token = read_token()
     api_url = os.environ.get("TELEGRAM_API_URL")      # optional: self-hosted Bot API server
+    proxy = read_proxy()
+    if proxy:
+        log.info("Proxy use ho raha hai: %s", proxy)
+    wait_for_telegram(token, api_url, proxy)
+
+    builder = (ApplicationBuilder().token(token).post_init(post_init).concurrent_updates(True)
+               .connect_timeout(30).read_timeout(30).write_timeout(30).pool_timeout(30)
+               .get_updates_connect_timeout(30).get_updates_read_timeout(40))
     if api_url:
         builder = builder.base_url(api_url)
+    if proxy:
+        builder = builder.proxy(proxy).get_updates_proxy(proxy)
     app = builder.build()
 
     app.add_handler(CommandHandler("start", cmd_start))
@@ -514,8 +566,11 @@ def main():
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
 
     log.info("Bot start ho raha hai...")
-    app.run_polling(drop_pending_updates=True)
+    app.run_polling(drop_pending_updates=True, bootstrap_retries=-1)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n👋 Bot band kar diya.")

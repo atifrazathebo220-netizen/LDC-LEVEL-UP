@@ -13,6 +13,7 @@ aap Telegram band kar dein tab bhi kaam chalta rehta hai.
 | `requirements.txt` | Python packages ki list |
 | `Procfile` | Hosting (Railway / Heroku type) ke liye start command |
 | `runtime.txt` | Python version (kuch hosting sites ke liye) |
+| `proxy.txt` | Optional: proxy, agar Telegram aap ke network pe block ho |
 | `data.json` | Khud ban jati hai: aap ki APIs, settings aur login save hote hain |
 
 ## 1. Bot token lein
@@ -40,6 +41,18 @@ python bot.py
 Termux band hone se bachane ke liye pehle `termux-wake-lock` chalayein.
 
 Agar `No module named 'telegram'` aaye to matlab install wala step reh gaya, `pip install python-telegram-bot` dobara chalayein.
+
+### Agar "Telegram se connect nahi ho pa raha" / `Timed out` aaye
+Iska matlab phone Telegram ke server (`api.telegram.org`) tak nahi pahunch pa raha.
+1. Internet check karein (WiFi / data on, koi website khulti hai?).
+2. Termux mein check karein: `curl -I https://api.telegram.org`
+   - Agar yeh bhi atak jaye ya error de, to aap ke network pe Telegram block hai.
+3. Phone pe **VPN on karein** (jaise 1.1.1.1 / Proton VPN), phir `python bot.py` dobara chalayein.
+   VPN on ho to Termux bhi usi se chalta hai.
+4. VPN na ho to `proxy.txt` mein proxy likh sakte hain.
+5. Sab se pakka hal: bot ko VPS ya hosting site pe chalayein (wahan Telegram block nahi hota).
+
+Bot khud har 15 second baad dobara try karta rehta hai. Rokne ke liye Ctrl+C dabayein.
 
 ### PC / VPS
 ```
