@@ -1,0 +1,9 @@
+{
+  "bot": "ldc-multi-api-caller",
+  "commands": [
+    { "name": "/lib", "code_file": "commands/lib.js", "answer": "", "keyboard": "", "parse_mode": "", "aliases": [], "need_reply": false, "allow_only_group": false, "case_insensitive": false, "is_web": 0, "folder": "" },
+    { "name": "/start", "code_file": "commands/start.js", "answer": "", "keyboard": "", "parse_mode": "", "aliases": [], "need_reply": false, "allow_only_group": false, "case_insensitive": true, "is_web": 0, "folder": "" },
+    { "name": "*", "code_file": "commands/all_messages.js", "answer": "", "keyboard": "", "parse_mode": "", "aliases": [], "need_reply": false, "allow_only_group": false, "case_insensitive": false, "is_web": 0, "folder": "" },
+    { "name": "/handle_callback_query", "code_file": "commands/callback.js", "answer": "", "keyboard": "", "parse_mode": "", "aliases": [], "need_reply": false, "allow_only_group": false, "case_insensitive": false, "is_web": 0, "folder": "" }
+  ]
+}
