@@ -1,1 +1,2 @@
-python-telegram-bot>=21.0,<23
+telethon>=1.36,<2
+httpx>=0.25

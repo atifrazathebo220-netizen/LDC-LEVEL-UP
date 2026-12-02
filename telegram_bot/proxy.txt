@@ -1,4 +1,0 @@
-# Sirf tab use karein jab Telegram aap ke network pe block ho aur VPN na ho.
-# Neeche ek line mein proxy likhein (# hata kar), jaise:
-# http://user:pass@1.2.3.4:8080
-# socks5://1.2.3.4:1080   (socks ke liye: pip install "httpx[socks]")

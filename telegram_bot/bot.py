@@ -1,19 +1,26 @@
 # -*- coding: utf-8 -*-
 """
-LDC Multi API Caller - Telegram Bot
+LDC Multi API Caller - Telegram Bot (Telethon version)
 
 Bot ko APIs bhejein, count dein (unlimited), aur bot har API ko utni baar call karega.
 Progress (%) usi message mein live update hota hai.
 
-Run:       python bot.py
+Yeh version Telegram app wale raaste (MTProto) se judta hai, is liye jahan
+api.telegram.org block ho wahan bhi chal sakta hai.
+
+Run:  python bot.py
 """
 
 # =====================================================================
-#  👇👇  APNA BOT TOKEN YAHAN DAALEIN  (BotFather se milta hai)  👇👇
-#  Sirf quotes ke andar wala text badlein, jaise:
-#  BOT_TOKEN = "1234567890:AAH-abcdefghijklmnopqrstuvwxyz12345"
+#  👇👇  APNI 3 CHEEZEIN YAHAN DAALEIN  👇👇
+#
+#  BOT_TOKEN : @BotFather se          jaise "1234567890:AAH-abc..."
+#  API_ID    : my.telegram.org se     jaise 1234567   (sirf number, quotes NAHI)
+#  API_HASH  : my.telegram.org se     jaise "0123456789abcdef0123456789abcdef"
 # =====================================================================
 BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
+API_ID = 0
+API_HASH = "PASTE_YOUR_API_HASH_HERE"
 
 #  Bot ka login password
 ADMIN_PASSWORD = "ldc"
@@ -30,18 +37,18 @@ import time
 
 
 def _ensure_packages():
-    """Agar python-telegram-bot install nahi hai to khud install kar deta hai (Termux ke liye)."""
+    """Agar telethon / httpx install nahi hain to khud install kar deta hai (Termux ke liye)."""
     try:
-        import telegram  # noqa: F401
+        import telethon  # noqa: F401
         import httpx  # noqa: F401
         return
     except ImportError:
         pass
-    print("📦 python-telegram-bot install ho raha hai, thoda intezar karein...", flush=True)
-    cmd = [sys.executable, "-m", "pip", "install", "python-telegram-bot>=21.0,<23"]
+    print("📦 Zaroori packages install ho rahe hain (telethon, httpx), thoda intezar karein...", flush=True)
+    cmd = [sys.executable, "-m", "pip", "install", "telethon>=1.36,<2", "httpx"]
     if subprocess.call(cmd) != 0:
         print("\n❌ Install nahi ho saka. Yeh command khud chalayein aur error yahan bhejein:\n"
-              f"   {sys.executable} -m pip install python-telegram-bot\n")
+              f"   {sys.executable} -m pip install telethon httpx\n")
         sys.exit(1)
     print("✅ Install ho gaya, bot start ho raha hai...\n", flush=True)
 
@@ -49,15 +56,13 @@ def _ensure_packages():
 _ensure_packages()
 
 import httpx  # noqa: E402
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update  # noqa: E402
-from telegram.constants import ParseMode
-from telegram.error import BadRequest, RetryAfter
-from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler,
-                          ContextTypes, MessageHandler, filters)
+from telethon import Button, TelegramClient, events  # noqa: E402
+from telethon.errors import (AccessTokenInvalidError, ApiIdInvalidError, FloodWaitError,  # noqa: E402
+                             MessageNotModifiedError)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOKEN_FILE = os.path.join(HERE, "bot.token")
 DATA_FILE = os.path.join(HERE, "data.json")
+SESSION_FILE = os.path.join(HERE, "ldc_bot")          # ldc_bot.session ban jati hai
 
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD") or ADMIN_PASSWORD
 REQUEST_TIMEOUT = 20          # seconds per API call
@@ -68,6 +73,7 @@ MAX_THREADS = 50
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("telethon").setLevel(logging.WARNING)
 log = logging.getLogger("ldc-bot")
 
 URL_RE = re.compile(r"https?://\S+", re.I)
@@ -108,20 +114,20 @@ def is_authorized(user_id):
     return user_id in DATA["authorized"]
 
 
-# ======================= keyboards / text =======================
+STATE = {}   # user_id -> "password" | "api" | "count"
+
+
+# ======================= buttons / text =======================
 
 def main_menu():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("➕ Add API", callback_data="add"),
-         InlineKeyboardButton("📋 My APIs", callback_data="list")],
-        [InlineKeyboardButton("🚀 Start", callback_data="start"),
-         InlineKeyboardButton("⏹ Stop", callback_data="stop")],
-        [InlineKeyboardButton("⚙️ Settings", callback_data="settings"),
-         InlineKeyboardButton("🗑 Clear APIs", callback_data="clear")],
-    ])
+    return [
+        [Button.inline("➕ Add API", b"add"), Button.inline("📋 My APIs", b"list")],
+        [Button.inline("🚀 Start", b"start"), Button.inline("⏹ Stop", b"stop")],
+        [Button.inline("⚙️ Settings", b"settings"), Button.inline("🗑 Clear APIs", b"clear")],
+    ]
 
 
-STOP_BTN = InlineKeyboardMarkup([[InlineKeyboardButton("⏹ Stop", callback_data="stop")]])
+STOP_BTN = [[Button.inline("⏹ Stop", b"stop")]]
 
 HELP_TEXT = (
     "<b>LDC Multi API Caller</b>\n\n"
@@ -143,10 +149,6 @@ HELP_TEXT = (
 
 def esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def short(url, n=45):
-    return url if len(url) <= n else url[: n - 3] + "..."
 
 
 def api_list_text(cfg):
@@ -229,14 +231,13 @@ async def execute(job):
     job.finished = time.time()
 
 
-async def safe_edit(msg, text, markup=None):
+async def safe_edit(msg, text, buttons=None):
     try:
-        await msg.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
-    except RetryAfter as e:
-        await asyncio.sleep(e.retry_after)
-    except BadRequest as e:
-        if "not modified" not in str(e).lower():
-            log.warning("edit failed: %s", e)
+        await msg.edit(text, parse_mode="html", buttons=buttons)
+    except MessageNotModifiedError:
+        pass
+    except FloodWaitError as e:
+        await asyncio.sleep(e.seconds)
     except Exception as e:  # network hiccup: skip this update, try again next tick
         log.warning("edit failed: %s", e)
 
@@ -244,21 +245,22 @@ async def safe_edit(msg, text, markup=None):
 JOBS = {}   # chat_id -> Job
 
 
-async def start_job(chat_id, count, context: ContextTypes.DEFAULT_TYPE):
+async def start_job(event, count):
+    chat_id = event.chat_id
     cfg = chat_cfg(chat_id)
     if not cfg["apis"]:
-        await context.bot.send_message(chat_id, "❗ Pehle koi API add karein (link bhejein).")
+        await event.respond("❗ Pehle koi API add karein (link bhejein).")
         return
     running = JOBS.get(chat_id)
     if running and not running.finished:
-        await context.bot.send_message(chat_id, "⏳ Ek kaam pehle se chal raha hai. /stop karein ya intezar karein.")
+        await event.respond("⏳ Ek kaam pehle se chal raha hai. /stop karein ya intezar karein.")
         return
 
     job = Job(cfg["apis"], count, cfg["threads"], cfg["delay"])
     JOBS[chat_id] = job
-    msg = await context.bot.send_message(
-        chat_id, f"🚀 Start: {len(job.apis)} API × {count} = <b>{job.total}</b> calls "
-                 f"({job.threads} parallel)", parse_mode=ParseMode.HTML, reply_markup=STOP_BTN)
+    msg = await event.respond(
+        f"🚀 Start: {len(job.apis)} API × {count} = <b>{job.total}</b> calls ({job.threads} parallel)",
+        parse_mode="html", buttons=STOP_BTN)
 
     async def runner():
         task = asyncio.create_task(execute(job))
@@ -271,43 +273,25 @@ async def start_job(chat_id, count, context: ContextTypes.DEFAULT_TYPE):
         except Exception as e:
             log.exception("job crashed")
             job.finished = job.finished or time.time()
-            await context.bot.send_message(chat_id, f"⚠️ Error: {esc(e)}")
+            await event.respond(f"⚠️ Error: {esc(e)}")
         await safe_edit(msg, job.progress_text(), main_menu())
         log.info("chat %s job done: %s/%s ok=%s err=%s", chat_id, job.done, job.total, job.ok, job.err)
 
-    context.application.create_task(runner())
+    asyncio.get_running_loop().create_task(runner())
 
 
-# ======================= handlers =======================
+# ======================= actions =======================
 
-async def need_login(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    user = update.effective_user
-    if user and is_authorized(user.id):
-        return False
-    context.user_data["await"] = "password"
-    target = update.effective_message
-    if update.callback_query:
-        await update.callback_query.answer()
-    await target.reply_text("🔒 Password bhejein:")
-    return True
-
-
-async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    cfg = chat_cfg(update.effective_chat.id)
-    await update.effective_message.reply_text(
+async def show_menu(event):
+    cfg = chat_cfg(event.chat_id)
+    await event.respond(
         f"👋 <b>LDC Multi API Caller</b>\n\nAPIs: {len(cfg['apis'])}  ·  Parallel: {cfg['threads']}  ·  "
         f"Delay: {cfg['delay']}ms\n\nAPI link bhejein ya neeche button dabayein.",
-        parse_mode=ParseMode.HTML, reply_markup=main_menu())
+        parse_mode="html", buttons=main_menu())
 
 
-async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text(HELP_TEXT, parse_mode=ParseMode.HTML, reply_markup=main_menu())
-
-
-async def add_urls(update: Update, urls):
-    cfg = chat_cfg(update.effective_chat.id)
+async def add_urls(event, urls):
+    cfg = chat_cfg(event.chat_id)
     added = 0
     for u in urls:
         u = u.strip().rstrip(".,)")
@@ -315,281 +299,238 @@ async def add_urls(update: Update, urls):
             cfg["apis"].append(u)
             added += 1
     save_data()
-    await update.effective_message.reply_text(
-        f"✅ {added} API add ho gayi. Total: <b>{len(cfg['apis'])}</b>\n\n"
-        f"Aur link bhejein, ya 🚀 Start dabayein.", parse_mode=ParseMode.HTML, reply_markup=main_menu())
+    await event.respond(f"✅ {added} API add ho gayi. Total: <b>{len(cfg['apis'])}</b>\n\n"
+                        f"Aur link bhejein, ya 🚀 Start dabayein.", parse_mode="html", buttons=main_menu())
 
 
-async def cmd_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    urls = [a if a.lower().startswith(("http://", "https://")) else "https://" + a for a in context.args]
-    if not urls:
-        context.user_data["await"] = "api"
-        await update.effective_message.reply_text("🔗 API link bhejein (kai links ho to har line pe ek):")
-        return
-    await add_urls(update, urls)
-
-
-async def cmd_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    await update.effective_message.reply_text(api_list_text(chat_cfg(update.effective_chat.id)),
-                                              parse_mode=ParseMode.HTML, reply_markup=main_menu())
-
-
-async def cmd_remove(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    cfg = chat_cfg(update.effective_chat.id)
-    try:
-        n = int(context.args[0])
-        removed = cfg["apis"].pop(n - 1)
-    except (IndexError, ValueError):
-        await update.effective_message.reply_text("Aise likhein: /remove 2  (number /list se dekhein)")
-        return
-    save_data()
-    await update.effective_message.reply_text(f"🗑 Hata di: <code>{esc(removed)}</code>",
-                                              parse_mode=ParseMode.HTML)
-
-
-async def cmd_clear(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    chat_cfg(update.effective_chat.id)["apis"] = []
-    save_data()
-    await update.effective_message.reply_text("🗑 Saari APIs hata di gayin.", reply_markup=main_menu())
-
-
-async def cmd_run(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    try:
-        count = int(context.args[0])
-        assert count >= 1
-    except (IndexError, ValueError, AssertionError):
-        context.user_data["await"] = "count"
-        await update.effective_message.reply_text("🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):")
-        return
-    await start_job(update.effective_chat.id, count, context)
-
-
-async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    job = JOBS.get(update.effective_chat.id)
+async def do_stop(event):
+    job = JOBS.get(event.chat_id)
     if job and not job.finished:
         job.stopped = True
-        await update.effective_message.reply_text("⏹ Rok raha hoon...")
+        await event.respond("⏹ Rok raha hoon...")
     else:
-        await update.effective_message.reply_text("Koi kaam nahi chal raha.")
+        await event.respond("Koi kaam nahi chal raha.")
 
 
-async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if await need_login(update, context):
-        return
-    cfg = chat_cfg(update.effective_chat.id)
-    if len(context.args) >= 1:
+async def do_settings(event, args):
+    cfg = chat_cfg(event.chat_id)
+    if args:
         try:
-            cfg["threads"] = max(1, min(MAX_THREADS, int(context.args[0])))
-            if len(context.args) >= 2:
-                cfg["delay"] = max(0, min(60000, int(context.args[1])))
+            cfg["threads"] = max(1, min(MAX_THREADS, int(args[0])))
+            if len(args) >= 2:
+                cfg["delay"] = max(0, min(60000, int(args[1])))
             save_data()
         except ValueError:
             pass
-    await update.effective_message.reply_text(
+    await event.respond(
         f"⚙️ <b>Settings</b>\nParallel requests: <b>{cfg['threads']}</b> (1–{MAX_THREADS})\n"
         f"Delay: <b>{cfg['delay']} ms</b>\n\nBadalne ke liye: <code>/settings 10 50</code>\n"
-        f"(10 parallel, 50ms delay)", parse_mode=ParseMode.HTML)
+        f"(10 parallel, 50ms delay)", parse_mode="html")
 
 
-async def cmd_logout(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    uid = update.effective_user.id
-    if uid in DATA["authorized"]:
-        DATA["authorized"].remove(uid)
-        save_data()
-    await update.effective_message.reply_text("👋 Logout ho gaye. Dobara /start karein.")
+async def do_clear(event):
+    chat_cfg(event.chat_id)["apis"] = []
+    save_data()
+    await event.respond("🗑 Saari APIs hata di gayin.", buttons=main_menu())
 
 
-async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    if await need_login(update, context):
+async def ask_count(event):
+    STATE[event.sender_id] = "count"
+    await event.respond("🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):")
+
+
+async def ask_api(event):
+    STATE[event.sender_id] = "api"
+    await event.respond("🔗 API link bhejein (kai links ho to har line pe ek):")
+
+
+# ======================= handlers =======================
+
+async def on_message(event):
+    if not event.is_private:
         return
-    await q.answer()
-    action = q.data
-    if action == "add":
-        context.user_data["await"] = "api"
-        await q.message.reply_text("🔗 API link bhejein (kai links ho to har line pe ek):")
-    elif action == "list":
-        await cmd_list(update, context)
-    elif action == "start":
-        context.user_data["await"] = "count"
-        await q.message.reply_text("🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):")
-    elif action == "stop":
-        await cmd_stop(update, context)
-    elif action == "settings":
-        context.args = []
-        await cmd_settings(update, context)
-    elif action == "clear":
-        await cmd_clear(update, context)
+    text = (event.raw_text or "").strip()
+    uid = event.sender_id
 
-
-async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = (update.effective_message.text or "").strip()
-    waiting = context.user_data.get("await")
-    user = update.effective_user
-
-    if not is_authorized(user.id):
-        if text.lower() == ADMIN_PASSWORD.lower():
-            DATA["authorized"].append(user.id)
+    # ---- login ----
+    if not is_authorized(uid):
+        if STATE.get(uid) == "password" and text.lower() == ADMIN_PASSWORD.lower():
+            DATA["authorized"].append(uid)
             save_data()
-            context.user_data.pop("await", None)
-            await update.effective_message.reply_text("✅ Login ho gaya!")
-            await cmd_start(update, context)
+            STATE.pop(uid, None)
+            await event.respond("✅ Login ho gaya!")
+            await show_menu(event)
+        elif STATE.get(uid) == "password" and not text.startswith("/"):
+            await event.respond("❌ Galat password. Dobara bhejein:")
         else:
-            context.user_data["await"] = "password"
-            await update.effective_message.reply_text("❌ Galat password. Dobara bhejein:")
+            STATE[uid] = "password"
+            await event.respond("🔒 Password bhejein:")
         return
 
+    # ---- commands ----
+    if text.startswith("/"):
+        parts = text.split()
+        cmd = parts[0][1:].split("@")[0].lower()
+        args = parts[1:]
+        STATE.pop(uid, None)
+        cfg = chat_cfg(event.chat_id)
+        if cmd == "start":
+            await show_menu(event)
+        elif cmd == "help":
+            await event.respond(HELP_TEXT, parse_mode="html", buttons=main_menu())
+        elif cmd == "add":
+            urls = [a if a.lower().startswith(("http://", "https://")) else "https://" + a for a in args]
+            await (add_urls(event, urls) if urls else ask_api(event))
+        elif cmd == "list":
+            await event.respond(api_list_text(cfg), parse_mode="html", buttons=main_menu())
+        elif cmd == "remove":
+            try:
+                removed = cfg["apis"].pop(int(args[0]) - 1)
+                save_data()
+                await event.respond(f"🗑 Hata di: <code>{esc(removed)}</code>", parse_mode="html")
+            except (IndexError, ValueError):
+                await event.respond("Aise likhein: /remove 2  (number /list se dekhein)")
+        elif cmd == "clear":
+            await do_clear(event)
+        elif cmd == "run":
+            if args and args[0].replace(",", "").isdigit() and int(args[0].replace(",", "")) >= 1:
+                await start_job(event, int(args[0].replace(",", "")))
+            else:
+                await ask_count(event)
+        elif cmd == "stop":
+            await do_stop(event)
+        elif cmd == "settings":
+            await do_settings(event, args)
+        elif cmd == "logout":
+            if uid in DATA["authorized"]:
+                DATA["authorized"].remove(uid)
+                save_data()
+            await event.respond("👋 Logout ho gaye. Dobara /start karein.")
+        else:
+            await event.respond(HELP_TEXT, parse_mode="html", buttons=main_menu())
+        return
+
+    # ---- links ----
     urls = URL_RE.findall(text)
     if urls:
-        context.user_data.pop("await", None)
-        await add_urls(update, urls)
+        STATE.pop(uid, None)
+        await add_urls(event, urls)
         return
 
+    # ---- waiting for count ----
+    waiting = STATE.get(uid)
     if waiting == "count":
         num = text.replace(",", "")
         if num.isdigit() and int(num) >= 1:
-            context.user_data.pop("await", None)
-            await start_job(update.effective_chat.id, int(num), context)
+            STATE.pop(uid, None)
+            await start_job(event, int(num))
         else:
-            await update.effective_message.reply_text("Sirf number likhein, jaise 100")
+            await event.respond("Sirf number likhein, jaise 100")
         return
-
     if waiting == "api":
-        await update.effective_message.reply_text("Yeh link nahi lag raha. http:// ya https:// wala link bhejein.")
+        await event.respond("Yeh link nahi lag raha. http:// ya https:// wala link bhejein.")
         return
 
-    await cmd_help(update, context)
+    await event.respond(HELP_TEXT, parse_mode="html", buttons=main_menu())
+
+
+async def on_button(event):
+    uid = event.sender_id
+    if not is_authorized(uid):
+        STATE[uid] = "password"
+        await event.answer()
+        await event.respond("🔒 Password bhejein:")
+        return
+    await event.answer()
+    action = event.data.decode()
+    if action == "add":
+        await ask_api(event)
+    elif action == "list":
+        await event.respond(api_list_text(chat_cfg(event.chat_id)), parse_mode="html", buttons=main_menu())
+    elif action == "start":
+        await ask_count(event)
+    elif action == "stop":
+        await do_stop(event)
+    elif action == "settings":
+        await do_settings(event, [])
+    elif action == "clear":
+        await do_clear(event)
 
 
 # ======================= main =======================
 
-def read_token():
+def read_config():
     token = BOT_TOKEN.strip()
-    if not token or token == "PASTE_YOUR_BOT_TOKEN_HERE":
+    if not token or token.startswith("PASTE_"):
         token = os.environ.get("BOT_TOKEN", "").strip()
-    if not token and os.path.exists(TOKEN_FILE):
-        with open(TOKEN_FILE, "r", encoding="utf-8") as f:
+    if not token and os.path.exists(os.path.join(HERE, "bot.token")):
+        with open(os.path.join(HERE, "bot.token"), "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
-                if line and not line.startswith("#"):
+                if line and not line.startswith("#") and not line.startswith("PASTE_"):
                     token = line
                     break
-    if not token or token == "PASTE_YOUR_BOT_TOKEN_HERE" or ":" not in token:
-        raise SystemExit("❌ Bot token nahi mila. bot.py ke upar BOT_TOKEN = \"...\" mein apna token daalein "
-                         "(ya bot.token file mein).")
-    return token
+    api_id = API_ID or os.environ.get("API_ID", "0")
+    api_hash = API_HASH.strip()
+    if not api_hash or api_hash.startswith("PASTE_"):
+        api_hash = os.environ.get("API_HASH", "").strip()
+
+    problems = []
+    if not token or ":" not in token:
+        problems.append('BOT_TOKEN = "..."   (BotFather se)')
+    try:
+        api_id = int(str(api_id).strip())
+        if api_id <= 0:
+            raise ValueError
+    except ValueError:
+        problems.append("API_ID = 1234567   (my.telegram.org se, sirf number)")
+        api_id = 0
+    if len(api_hash) != 32:
+        problems.append('API_HASH = "..."   (my.telegram.org se, 32 akshar ka code)')
+    if problems:
+        raise SystemExit("❌ bot.py ke upar yeh cheezein theek se nahi daali gayin:\n   • "
+                         + "\n   • ".join(problems))
+    return token, api_id, api_hash
 
 
-PROXY_FILE = os.path.join(HERE, "proxy.txt")
+async def run():
+    token, api_id, api_hash = read_config()
+    client = TelegramClient(SESSION_FILE, api_id, api_hash, connection_retries=None, retry_delay=5)
+    client.add_event_handler(on_message, events.NewMessage(incoming=True))
+    client.add_event_handler(on_button, events.CallbackQuery())
 
+    print("⏳ Telegram se connect ho raha hai...", flush=True)
 
-def read_proxy():
-    """Optional proxy (agar Telegram aap ke network pe block ho). proxy.txt ya TELEGRAM_PROXY."""
-    proxy = os.environ.get("TELEGRAM_PROXY", "").strip()
-    if not proxy and os.path.exists(PROXY_FILE):
-        with open(PROXY_FILE, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    proxy = line
-                    break
-    return proxy or None
+    async def still_waiting():
+        waited = 0
+        while True:
+            await asyncio.sleep(30)
+            waited += 30
+            print(f"⏳ {waited} second ho gaye, abhi bhi Telegram se connect ho raha hai...\n"
+                  "   Agar Telegram app bhi nahi chal rahi to internet check karein ya VPN on karein.\n"
+                  "   Bot khud try karta rahega. (rokne ke liye Ctrl+C)", flush=True)
 
-
-def wait_for_telegram(token, api_url, proxy):
-    """Start se pehle check: Telegram tak pahunch rahe hain aur token sahi hai? Na ho to retry karta rehta hai."""
-    url = f"{api_url or 'https://api.telegram.org/bot'}{token}/getMe"
-    attempt = 0
-    while True:
-        attempt += 1
-        print(f"⏳ Telegram se connect ho raha hai... (koshish #{attempt}, 15 second tak)", flush=True)
-        try:
-            r = httpx.get(url, timeout=httpx.Timeout(20, connect=15), proxy=proxy)
-            if r.status_code == 401 or r.status_code == 404:
-                raise SystemExit("❌ Bot token galat hai. BotFather se sahi token copy karke bot.token mein daalein.")
-            try:
-                data = r.json()
-            except ValueError:
-                print(f"\n❌ Telegram ki jagah kisi aur ne jawab diya (HTTP {r.status_code}). Shayad aap ke "
-                      "network pe Telegram block hai. VPN on karein. 15 second baad dobara try...", flush=True)
-                time.sleep(15)
-                continue
-            if data.get("ok"):
-                print(f"✅ Telegram se connect ho gaya: @{data['result'].get('username')}", flush=True)
-                return
-            print(f"⚠️ Telegram ka jawab: {data.get('description')}", flush=True)
-        except httpx.HTTPError as e:
-            print(f"\n❌ Telegram (api.telegram.org) se connect nahi ho pa raha ({type(e).__name__}). "
-                  f"Koshish #{attempt}\n"
-                  "   • Internet on hai? Browser mein koi site khol kar check karein.\n"
-                  "   • Aap ke network pe Telegram block ho sakta hai: VPN on karein (jaise 1.1.1.1 / Proton VPN)\n"
-                  "     ya proxy.txt mein proxy daalein.\n"
-                  "   • Check: Termux mein  curl -I https://api.telegram.org  chalayein.\n"
-                  "   15 second baad dobara try karunga... (rokne ke liye Ctrl+C)", flush=True)
-        time.sleep(15)
-
-
-async def post_init(app: Application):
-    await app.bot.set_my_commands([
-        BotCommand("start", "Menu kholein"), BotCommand("run", "Start (jaise /run 100)"),
-        BotCommand("stop", "Kaam rokein"), BotCommand("add", "API add karein"),
-        BotCommand("list", "APIs dekhein"), BotCommand("remove", "API hatayein"),
-        BotCommand("clear", "Saari APIs hatayein"), BotCommand("settings", "Parallel / delay"),
-        BotCommand("help", "Madad"), BotCommand("logout", "Logout"),
-    ])
-    me = await app.bot.get_me()
-    log.info("Bot chal raha hai: @%s", me.username)
+    waiter = asyncio.create_task(still_waiting())
+    try:
+        await client.start(bot_token=token)
+    except AccessTokenInvalidError:
+        raise SystemExit("❌ BOT_TOKEN galat hai. BotFather se sahi token copy karke bot.py mein daalein.")
+    except ApiIdInvalidError:
+        raise SystemExit("❌ API_ID / API_HASH galat hai. my.telegram.org se dobara copy karein.")
+    finally:
+        waiter.cancel()
+    me = await client.get_me()
+    print(f"✅ Bot chal raha hai: @{me.username}   (rokne ke liye Ctrl+C)", flush=True)
+    await client.run_until_disconnected()
 
 
 def main():
     print("🤖 LDC bot start ho raha hai...", flush=True)
-    token = read_token()
-    api_url = os.environ.get("TELEGRAM_API_URL")      # optional: self-hosted Bot API server
-    proxy = read_proxy()
-    if proxy:
-        log.info("Proxy use ho raha hai: %s", proxy)
-    wait_for_telegram(token, api_url, proxy)
-
-    builder = (ApplicationBuilder().token(token).post_init(post_init).concurrent_updates(True)
-               .connect_timeout(30).read_timeout(30).write_timeout(30).pool_timeout(30)
-               .get_updates_connect_timeout(30).get_updates_read_timeout(40))
-    if api_url:
-        builder = builder.base_url(api_url)
-    if proxy:
-        builder = builder.proxy(proxy).get_updates_proxy(proxy)
-    app = builder.build()
-
-    app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(CommandHandler("help", cmd_help))
-    app.add_handler(CommandHandler("add", cmd_add))
-    app.add_handler(CommandHandler("list", cmd_list))
-    app.add_handler(CommandHandler("remove", cmd_remove))
-    app.add_handler(CommandHandler("clear", cmd_clear))
-    app.add_handler(CommandHandler("run", cmd_run))
-    app.add_handler(CommandHandler("stop", cmd_stop))
-    app.add_handler(CommandHandler("settings", cmd_settings))
-    app.add_handler(CommandHandler("logout", cmd_logout))
-    app.add_handler(CallbackQueryHandler(on_button))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
-
-    log.info("Bot start ho raha hai...")
-    app.run_polling(drop_pending_updates=True, bootstrap_retries=-1)
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        print("\n👋 Bot band kar diya.")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        print("\n👋 Bot band kar diya.")
+    main()
