@@ -8,8 +8,8 @@ aap Telegram band kar dein tab bhi kaam chalta rehta hai.
 
 | File | Kaam |
 |---|---|
-| `bot.py` | Bot ka main code |
-| `bot.token` | **Yahan apna bot token daalein** |
+| `bot.py` | Bot ka main code. **Upar `BOT_TOKEN = "..."` mein apna token daalein** |
+| `bot.token` | Token daalne ki doosri jagah (optional, `bot.py` mein daal diya to iski zaroorat nahi) |
 | `requirements.txt` | Python packages ki list |
 | `Procfile` | Hosting (Railway / Heroku type) ke liye start command |
 | `runtime.txt` | Python version (kuch hosting sites ke liye) |
@@ -21,7 +21,15 @@ aap Telegram band kar dein tab bhi kaam chalta rehta hai.
 1. Telegram mein **@BotFather** kholein.
 2. `/newbot` bhejein, naam aur username dein.
 3. BotFather jo token de (jaise `1234567890:AAH-abc...`) usay copy karein.
-4. `bot.token` file kholein, `PASTE_YOUR_BOT_TOKEN_HERE` hata kar apna token paste karein aur save karein.
+4. `bot.py` kholein. Bilkul upar yeh line milegi:
+   ```
+   BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
+   ```
+   Quotes ke andar `PASTE_YOUR_BOT_TOKEN_HERE` hata kar apna token paste karein, jaise:
+   ```
+   BOT_TOKEN = "1234567890:AAH-abc..."
+   ```
+   Save karein. (Chahein to purane tareeqe se `bot.token` file mein bhi daal sakte hain.)
 
 > Token kisi ko na dikhayein. Jis ke paas token ho woh aap ka bot control kar sakta hai.
 > Agar hosting site pe "Environment Variables" ka option ho to `BOT_TOKEN` naam se token wahan bhi daal sakte hain
@@ -93,7 +101,7 @@ Console mein `Bot chal raha hai: @aapka_bot` aa jaye to bot on hai.
 | `/logout` | Logout |
 
 ## Password badalna
-`bot.py` ke upar `ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ldc")` mein `"ldc"` badal dein,
+`bot.py` ke upar `ADMIN_PASSWORD = "ldc"` mein `"ldc"` badal dein,
 ya hosting pe `ADMIN_PASSWORD` environment variable set karein.
 
 ## Zaroori baatein

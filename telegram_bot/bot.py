@@ -5,10 +5,19 @@ LDC Multi API Caller - Telegram Bot
 Bot ko APIs bhejein, count dein (unlimited), aur bot har API ko utni baar call karega.
 Progress (%) usi message mein live update hota hai.
 
-Token:     bot.token file mein daalein (ya BOT_TOKEN environment variable)
-Password:  ldc  (ADMIN_PASSWORD environment variable se badal sakte hain)
-Run:       pip install python-telegram-bot  &&  python bot.py
+Run:       python bot.py
 """
+
+# =====================================================================
+#  👇👇  APNA BOT TOKEN YAHAN DAALEIN  (BotFather se milta hai)  👇👇
+#  Sirf quotes ke andar wala text badlein, jaise:
+#  BOT_TOKEN = "1234567890:AAH-abcdefghijklmnopqrstuvwxyz12345"
+# =====================================================================
+BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
+
+#  Bot ka login password
+ADMIN_PASSWORD = "ldc"
+# =====================================================================
 
 import asyncio
 import json
@@ -50,7 +59,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(HERE, "bot.token")
 DATA_FILE = os.path.join(HERE, "data.json")
 
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ldc")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD") or ADMIN_PASSWORD
 REQUEST_TIMEOUT = 20          # seconds per API call
 PROGRESS_EVERY = 2.5          # seconds between progress message updates
 DEFAULT_THREADS = 5
@@ -467,7 +476,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ======================= main =======================
 
 def read_token():
-    token = os.environ.get("BOT_TOKEN", "").strip()
+    token = BOT_TOKEN.strip()
+    if not token or token == "PASTE_YOUR_BOT_TOKEN_HERE":
+        token = os.environ.get("BOT_TOKEN", "").strip()
     if not token and os.path.exists(TOKEN_FILE):
         with open(TOKEN_FILE, "r", encoding="utf-8") as f:
             for line in f:
@@ -476,8 +487,8 @@ def read_token():
                     token = line
                     break
     if not token or token == "PASTE_YOUR_BOT_TOKEN_HERE" or ":" not in token:
-        raise SystemExit("❌ Bot token nahi mila. bot.token file mein apna token daalein "
-                         "(ya BOT_TOKEN environment variable set karein).")
+        raise SystemExit("❌ Bot token nahi mila. bot.py ke upar BOT_TOKEN = \"...\" mein apna token daalein "
+                         "(ya bot.token file mein).")
     return token
 
 
