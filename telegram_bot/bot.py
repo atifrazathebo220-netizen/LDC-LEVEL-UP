@@ -15,10 +15,32 @@ import json
 import logging
 import os
 import re
+import subprocess
+import sys
 import time
 
-import httpx
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+
+def _ensure_packages():
+    """Agar python-telegram-bot install nahi hai to khud install kar deta hai (Termux ke liye)."""
+    try:
+        import telegram  # noqa: F401
+        import httpx  # noqa: F401
+        return
+    except ImportError:
+        pass
+    print("📦 python-telegram-bot install ho raha hai, thoda intezar karein...", flush=True)
+    cmd = [sys.executable, "-m", "pip", "install", "python-telegram-bot>=21.0,<23"]
+    if subprocess.call(cmd) != 0:
+        print("\n❌ Install nahi ho saka. Yeh command khud chalayein aur error yahan bhejein:\n"
+              f"   {sys.executable} -m pip install python-telegram-bot\n")
+        sys.exit(1)
+    print("✅ Install ho gaya, bot start ho raha hai...\n", flush=True)
+
+
+_ensure_packages()
+
+import httpx  # noqa: E402
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update  # noqa: E402
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, RetryAfter
 from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler,
