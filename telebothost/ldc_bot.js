@@ -6,7 +6,7 @@
 
 const PASSWORD = "ldc";        // bot ka login password
 const THREADS = 10;            // ek waqt mein kitni API calls (parallel)
-const TIME_BUDGET_MS = 20000;  // ek run mein kitni der tak calls (phir "Aage chalayein" button)
+const ALIVE_MS = 20000;        // itni der progress na aaye to kaam ko "ruka hua" maana jata hai
 const PROGRESS_MS = 2500;      // kitni der baad % update ho
 const MAX_SHOW = 15;           // progress mein kitni APIs dikhani hain
 
@@ -22,13 +22,13 @@ function msgId(r) {
 }
 
 const B_ADD = "➕ Add API", B_LIST = "📋 My APIs", B_START = "🚀 Start", B_STOP = "⏹ Stop",
-      B_CONT = "▶ Aage chalayein", B_CLEAR = "🗑 Clear APIs", B_HELP = "❓ Help",
+      B_EDIT = "✏️ Edit API", B_CLEAR = "🗑 Clear APIs", B_HELP = "❓ Help",
       B_TEST = "🧪 Test API";
 
 // neeche wale (reply) buttons
 const MENU = {
   keyboard: [[{ text: B_ADD }, { text: B_LIST }], [{ text: B_START }, { text: B_STOP }],
-             [{ text: B_CONT }, { text: B_CLEAR }], [{ text: B_TEST }, { text: B_HELP }]],
+             [{ text: B_EDIT }, { text: B_CLEAR }], [{ text: B_TEST }, { text: B_HELP }]],
   resize_keyboard: true
 };
 
@@ -37,8 +37,8 @@ const HELP =
   "1️⃣ API link bhejein (ek message mein kai links, har line pe ek)\n" +
   "2️⃣ 🚀 Start dabayein aur count likhein (jaise 100)\n" +
   "3️⃣ Bot har API ko utni baar call karega aur % dikhayega\n" +
-  "4️⃣ <b>▶ Aage chalayein</b> kahe to wahi button dabayein\n\n" +
-  "<b>Commands:</b>\n/run 100 – foran start\n/list – APIs dekhein\n/remove 2 – API number 2 hatayein\n" +
+  "4️⃣ <b>✏️ Edit API</b> se add ki hui API badal sakte hain\n\n" +
+  "<b>Commands:</b>\n/run 100 – foran start\n/list – APIs dekhein\n/edit 2 &lt;nayi link&gt; – API number 2 badlein\n/remove 2 – API number 2 hatayein\n" +
   "/clear – saari APIs hatayein\n/test – har API ka asli jawab dekhein\n/stop – rokein\n/logout – logout";
 
 async function send(chatId, text, kb) {
@@ -179,8 +179,7 @@ async function startJob(chatId, count) {
 }
 
 async function runJob(chatId, job) {
-  const started = Date.now();
-  job.busyUntil = started + TIME_BUDGET_MS + 30000;
+  job.busyUntil = Date.now() + ALIVE_MS;
   await db.bot.set("job:" + chatId, job);
   let lastEdit = Date.now();
   let lastStopCheck = Date.now();
@@ -195,13 +194,14 @@ async function runJob(chatId, job) {
     }
     if (now - lastEdit > PROGRESS_MS) {
       lastEdit = now;
+      job.busyUntil = now + ALIVE_MS;
       await db.bot.set("job:" + chatId, job);
       await edit(chatId, job.mid, progressText(job));
     }
   }
 
   async function worker() {
-    while (!stopped && job.next < job.total && Date.now() - started < TIME_BUDGET_MS) {
+    while (!stopped && job.next < job.total) {
       const a = job.per[job.next % n];
       job.next++;
       const r = await callOnce(a.url);
@@ -216,24 +216,42 @@ async function runJob(chatId, job) {
   await Promise.all(workers);
 
   job.busyUntil = 0;
-  if (stopped || job.done >= job.total) {
-    job.finished = true;
-    job.stopped = stopped;
-    await db.bot.set("job:" + chatId, job);
-    await edit(chatId, job.mid, progressText(job));
-  } else {
-    await db.bot.set("job:" + chatId, job);
-    await edit(chatId, job.mid, progressText(job,
-      "⏸ Ek run ka time poora hua. Neeche <b>▶ Aage chalayein</b> dabayein, wahin se aage chalega."));
-  }
+  job.finished = true;
+  job.stopped = stopped;
+  await db.bot.set("job:" + chatId, job);
+  await edit(chatId, job.mid, progressText(job));
 }
 
-async function continueJob(chatId) {
+// Agar hosting ne beech mein run band kar diya ho, to agle message pe khud wahin se aage chala do
+async function autoResume(chatId) {
   const job = await db.bot.get("job:" + chatId, null);
-  if (!job || job.finished) return send(chatId, "Koi adhoora kaam nahi hai. 🚀 Start dabayein.", MENU);
-  if (job.busyUntil && job.busyUntil > Date.now()) return; // pehle se chal raha hai
-  await db.bot.set("stop:" + chatId, false);
+  if (!job || job.finished) return false;
+  if (job.busyUntil && job.busyUntil > Date.now()) return false;   // abhi chal raha hai
+  if (await db.bot.get("stop:" + chatId, false)) return false;
+  await send(chatId, "🔄 Pichla kaam beech mein ruk gaya tha, wahin se aage chala raha hoon...");
+  job.mid = await send(chatId, progressText(job));
   await runJob(chatId, job);
+  return true;
+}
+
+// ---------- edit API ----------
+async function askEdit(chatId, uid) {
+  const apis = await getApis(chatId);
+  if (!apis.length) return send(chatId, "📋 Abhi koi API add nahi hai. Pehle API link bhejein.", MENU);
+  await setState(uid, "edit_pick");
+  const lines = apis.slice(0, 40).map(function (u, i) { return "<b>" + (i + 1) + ".</b> <code>" + esc(u) + "</code>"; });
+  await send(chatId, "✏️ <b>Kaunsi API edit karni hai?</b> Number likhein (jaise 1):\n\n" + lines.join("\n"));
+}
+
+async function replaceApi(chatId, uid, index, url) {
+  const apis = await getApis(chatId);
+  if (!(index >= 0 && index < apis.length)) return send(chatId, "❌ Yeh number list mein nahi hai.", MENU);
+  const old = apis[index];
+  apis[index] = url.trim().replace(/[.,)]+$/, "");
+  await setApis(chatId, apis);
+  await setState(uid, "");
+  await send(chatId, "✅ <b>API " + (index + 1) + " badal di gayi.</b>\n\nPurani: <code>" + esc(old) +
+    "</code>\nNayi: <code>" + esc(apis[index]) + "</code>", MENU);
 }
 
 async function stopJob(chatId) {
@@ -241,7 +259,7 @@ async function stopJob(chatId) {
   if (!job || job.finished) return send(chatId, "Koi kaam nahi chal raha.");
   await db.bot.set("stop:" + chatId, true);
   if (!job.busyUntil || job.busyUntil < Date.now()) {
-    // run ruka hua tha (Aage chalayein ka intezar) — seedha band kar do
+    // run pehle hi ruka hua tha — seedha band kar do
     job.finished = true; job.stopped = true; job.busyUntil = 0;
     await db.bot.set("job:" + chatId, job);
     await edit(chatId, job.mid, progressText(job));
@@ -278,8 +296,27 @@ async function onText(chatId, uid, text) {
   }
 
   const action = { [B_ADD]: "add", [B_LIST]: "list", [B_START]: "start", [B_STOP]: "stop",
-                   [B_CONT]: "cont", [B_CLEAR]: "clear", [B_HELP]: "help", [B_TEST]: "test" }[text];
+                   [B_EDIT]: "edit", [B_CLEAR]: "clear", [B_HELP]: "help", [B_TEST]: "test" }[text];
+  // hosting ne pichla kaam beech mein roka ho to (Stop / Start ke ilawa) pehle usay poora karo
+  if (action !== "stop" && action !== "start" && text.indexOf("/stop") !== 0 && text.indexOf("/run") !== 0) {
+    if (await autoResume(chatId)) return;
+  }
   if (action) return onButton(chatId, uid, action);
+
+  // edit API wale qadam
+  const est = await getState(uid);
+  if (est === "edit_pick" && /^\d+$/.test(text)) {
+    const i = parseInt(text, 10) - 1;
+    const apis = await getApis(chatId);
+    if (!(i >= 0 && i < apis.length)) return send(chatId, "❌ Yeh number list mein nahi hai. Sahi number likhein:");
+    await setState(uid, "edit_url:" + i);
+    return send(chatId, "✏️ <b>API " + (i + 1) + "</b> abhi:\n<code>" + esc(apis[i]) + "</code>\n\nAb <b>nayi link</b> bhejein:");
+  }
+  if (est.indexOf("edit_url:") === 0 && text.charAt(0) !== "/") {
+    const m = text.match(/https?:\/\/\S+/i);
+    if (!m) return send(chatId, "Yeh link nahi lag raha. http:// ya https:// wali nayi link bhejein:");
+    return replaceApi(chatId, uid, parseInt(est.split(":")[1], 10), m[0]);
+  }
 
   if (text.charAt(0) === "/") {
     const parts = text.split(/\s+/);
@@ -305,6 +342,12 @@ async function onText(chatId, uid, text) {
       await setApis(chatId, apis);
       return send(chatId, "🗑 Hata di: <code>" + esc(rem) + "</code>");
     }
+    if (cmd === "edit") {
+      const i = parseInt(arg, 10) - 1;
+      if (parts[2] && /^https?:\/\//i.test(parts[2])) return replaceApi(chatId, uid, i, parts[2]);
+      if (i >= 0) { await setState(uid, "edit_pick"); return onText(chatId, uid, String(i + 1)); }
+      return askEdit(chatId, uid);
+    }
     if (cmd === "logout") { await db.bot.set("auth:" + uid, false); return send(chatId, "👋 Logout ho gaye. /start karein."); }
     if (cmd === "add") { await setState(uid, "api"); return send(chatId, "🔗 API link bhejein (har line pe ek):"); }
     return send(chatId, HELP, MENU);
@@ -329,7 +372,7 @@ async function onButton(chatId, uid, data) {
   if (data === "list") return list(chatId);
   if (data === "start") { await setState(uid, "count"); return send(chatId, "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):"); }
   if (data === "stop") return stopJob(chatId);
-  if (data === "cont") return continueJob(chatId);
+  if (data === "edit") return askEdit(chatId, uid);
   if (data === "test") return testApis(chatId);
   if (data === "clear") { await setApis(chatId, []); return send(chatId, "🗑 Saari APIs hata di gayin.", MENU); }
   return send(chatId, HELP, MENU);

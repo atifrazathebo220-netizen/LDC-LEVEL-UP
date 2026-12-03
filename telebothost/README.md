@@ -20,13 +20,12 @@ aur us mein bhi yahi `ldc_bot.js` wala code paste kar dein.
 
 1. Bot ko `/start` bhejein → password **`ldc`**.
 2. Neeche buttons aa jayenge:
-   `➕ Add API` · `📋 My APIs` · `🚀 Start` · `⏹ Stop` · `▶ Aage chalayein` · `🗑 Clear APIs` · `🧪 Test API` · `❓ Help`
+   `➕ Add API` · `📋 My APIs` · `🚀 Start` · `⏹ Stop` · `✏️ Edit API` · `🗑 Clear APIs` · `🧪 Test API` · `❓ Help`
 3. API links bhejein (ek message mein kai, har line pe ek).
 4. `🚀 Start` → count likhein (jaise `100`). % usi message mein badhta rahega.
-5. Agar likha aaye "**▶ Aage chalayein** dabayein" to woh button dabayein — hosting ek run ko
-   zyada der nahi chalne deti, bada count hisson mein chalta hai, har dafa wahin se aage.
+5. API badalni ho to `✏️ Edit API` dabayein, number likhein, phir nayi link bhejein.
 
-Commands bhi chalti hain: `/run 100`, `/list`, `/remove 2`, `/clear`, `/stop`, `/logout`.
+Commands bhi chalti hain: `/run 100`, `/edit 2 <nayi link>`, `/list`, `/remove 2`, `/clear`, `/stop`, `/logout`.
 
 ## Settings (`ldc_bot.js` ke upar)
 
@@ -34,9 +33,8 @@ Commands bhi chalti hain: `/run 100`, `/list`, `/remove 2`, `/clear`, `/stop`, `
 |---|---|
 | `PASSWORD` | login password (default `ldc`) |
 | `THREADS` | ek waqt mein kitni calls (default 10) |
-| `TIME_BUDGET_MS` | ek run kitni der chale (default 20000 = 20 sec) |
 
-Bot beech mein bina "Aage chalayein" ke ruk jaye to `TIME_BUDGET_MS` kam karein (jaise 10000).
+Agar hosting beech mein kaam rok de to agla koi bhi button dabayein, bot wahin se khud aage chala dega.
 
 ## API kaam na kare to
 `🧪 Test API` dabayein — har API ka asli jawab (status aur text) dikhega.
