@@ -42,6 +42,16 @@ const T_API = "🔗 API link bhejein (har line pe ek):";
 const T_NOAPI = "📋 Abhi koi API add nahi hai. API link bhejein.";
 const T_PASS = "🔒 Password bhejein:";
 
+// ek message se saari links nikaalo: space, nayi line, comma ya bilkul judi hui links, sab alag
+function extractUrls(text) {
+  const out = [];
+  String(text || "").split(/(?=https?:\/\/)/i).forEach(function (part) {
+    const m = part.match(/^https?:\/\/[^\s,;|]+/i);
+    if (m) out.push(m[0].replace(/[.)]+$/, ""));
+  });
+  return out;
+}
+
 function apiLines(apis) {
   return apis.slice(0, 40).map(function (u, i) { return "<b>" + (i + 1) + ".</b> <code>" + esc(u) + "</code>"; }).join("\n");
 }
@@ -314,8 +324,8 @@ async function onText(chatId, uid, text) {
     return send(chatId, "✏️ <b>API " + (i + 1) + "</b> abhi:\n<code>" + esc(apis[i]) + "</code>\n\nAb <b>nayi link</b> bhejein:");
   }
   if (est.indexOf("edit_url:") === 0 && text.charAt(0) !== "/") {
-    const m = text.match(/https?:\/\/\S+/i);
-    if (!m) return send(chatId, "Yeh link nahi lag raha. http:// ya https:// wali nayi link bhejein:");
+    const m = extractUrls(text);
+    if (!m.length) return send(chatId, "Yeh link nahi lag raha. http:// ya https:// wali nayi link bhejein:");
     return replaceApi(chatId, uid, parseInt(est.split(":")[1], 10), m[0]);
   }
 
@@ -354,8 +364,8 @@ async function onText(chatId, uid, text) {
     return send(chatId, HELP, MENU);
   }
 
-  const urls = text.match(/https?:\/\/\S+/gi);
-  if (urls) { await setState(uid, ""); return addUrls(chatId, urls); }
+  const urls = extractUrls(text);
+  if (urls.length) { await setState(uid, ""); return addUrls(chatId, urls); }
 
   const st = await getState(uid);
   if (st === "count") {
