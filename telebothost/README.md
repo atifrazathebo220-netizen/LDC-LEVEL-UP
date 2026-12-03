@@ -20,19 +20,22 @@ aur us mein bhi yahi `ldc_bot.js` wala code paste kar dein.
 
 1. Bot ko `/start` bhejein → password **`ldc`**.
 2. Neeche buttons aa jayenge:
-   `➕ Add API` · `📋 My APIs` · `🚀 Start` · `⏹ Stop` · `✏️ Edit API` · `🗑 Clear APIs` · `🧪 Test API` · `❓ Help`
-3. API links bhejein (ek message mein kai, har line pe ek).
+   `➕ Add API` · `📋 My APIs` · `🚀 Start` · `⏹ Stop` · `✏️ Edit API` · `🗑 Clear APIs` · `🧪 Test API` · `⚙️ Settings (ms)` · `❓ Help`
+3. API links bhejein: ek message mein kai bhi (line, space ya comma se alag). Har link alag API ban kar save hogi.
 4. `🚀 Start` → count likhein (jaise `100`). % usi message mein badhta rahega.
 5. API badalni ho to `✏️ Edit API` dabayein, number likhein, phir nayi link bhejein.
 
-Commands bhi chalti hain: `/run 100`, `/edit 2 <nayi link>`, `/list`, `/remove 2`, `/clear`, `/stop`, `/logout`.
+6. `⚙️ Settings (ms)` → `⏱ Delay (ms)` (har call ke baad kitna rukna, 0–60000) aur `⚡ Parallel` (ek saath kitni calls, 1–50).
+
+Commands bhi chalti hain: `/delay 200`, `/parallel 5`, `/settings`, `/add <links>`, `/run 100`, `/edit 2 <nayi link>`, `/list`, `/remove 2`, `/clear`, `/stop`, `/logout`.
 
 ## Settings (`ldc_bot.js` ke upar)
 
 | Setting | Matlab |
 |---|---|
 | `PASSWORD` | login password (default `ldc`) |
-| `THREADS` | ek waqt mein kitni calls (default 10) |
+| `THREADS` | default parallel calls (10). Bot mein `⚡ Parallel` se badlein |
+| `DELAY_MS` | default delay ms (0). Bot mein `⏱ Delay (ms)` se badlein |
 
 Hosting ek run ko takreeban 25 second hi chalne deti hai. Bada kaam beech mein ruke to koi bhi button dabayein, bot wahin se aage chala dega.
 
