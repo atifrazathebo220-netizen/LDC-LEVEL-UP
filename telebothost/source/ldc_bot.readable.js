@@ -7,7 +7,8 @@
 const PASSWORD = "ldc";        // bot ka login password
 const THREADS = 10;            // default: ek waqt mein kitni API calls (Settings se badal sakte hain)
 const DELAY_MS = 0;            // default: har call ke baad kitne ms rukna (Settings se badal sakte hain)
-const RUN_LIMIT_MS = 25000;    // ek run zyada se zyada itni der (hosting ki time limit se bachne ke liye)
+const RUN_LIMIT_MS = 25000;
+const MAX_CHAINS = 2000;       // khud-ba-khud aage chalne ki hadd (takreeban 14 ghante)    // ek run zyada se zyada itni der (hosting ki time limit se bachne ke liye)
 const ALIVE_MS = 20000;        // itni der progress na aaye to kaam ko "ruka hua" maana jata hai
 const JOB_VERSION = 3;
 const PROGRESS_MS = 2500;      // kitni der baad % update ho
@@ -253,23 +254,41 @@ async function runJob(chatId, job) {
     await edit(chatId, job.mid, progressText(job));
   } else {
     await db.bot.set("job:" + chatId, job);
-    await edit(chatId, job.mid, progressText(job,
+    const chained = await chainNext(chatId, job);
+    if (!chained) await edit(chatId, job.mid, progressText(job,
       "⏸ Hosting ek run mein itna hi chalne deti hai. Koi bhi button dabayein, baaqi wahin se chalega."));
   }
 }
 
+// Hosting ek run ~25s hi chalne deti hai: bot khud ko dobara chala deta hai taake kaam bina ruke chalta rahe
+async function chainNext(chatId, job) {
+  if (typeof Bot === "undefined" || !Bot || typeof Bot.runCommand !== "function") return false;
+  if ((job.chains || 0) >= MAX_CHAINS) return false;
+  job.chains = (job.chains || 0) + 1;
+  await db.bot.set("job:" + chatId, job);
+  await db.bot.set("chain:" + chatId, Date.now());
+  try {
+    await Bot.runCommand("*");
+    return true;
+  } catch (e) {
+    await db.bot.set("chain:" + chatId, 0);
+    return false;
+  }
+}
+
 // Agar hosting ne beech mein run band kar diya ho, to agle message pe khud wahin se aage chala do
-async function autoResume(chatId) {
+async function autoResume(chatId, quiet) {
   const job = await db.bot.get("job:" + chatId, null);
   if (!job || job.finished) return false;
-  if (job.v !== JOB_VERSION || (job.resumes || 0) >= 50) {          // purana / atka hua kaam: band kar do
+  if (job.v !== JOB_VERSION || (!quiet && (job.resumes || 0) >= 50)) {          // purana / atka hua kaam: band kar do
     job.finished = true; job.busyUntil = 0;
     await db.bot.set("job:" + chatId, job);
     return false;
   }
   if (job.busyUntil && job.busyUntil > Date.now()) return false;   // abhi chal raha hai
-  job.resumes = (job.resumes || 0) + 1;
   if (await db.bot.get("stop:" + chatId, false)) return false;
+  if (quiet) { await runJob(chatId, job); return true; }
+  job.resumes = (job.resumes || 0) + 1;
   await send(chatId, "🔄 Pichla kaam beech mein ruk gaya tha, wahin se aage chala raha hoon...");
   job.mid = await send(chatId, progressText(job));
   await runJob(chatId, job);
@@ -443,7 +462,11 @@ async function onButton(chatId, uid, data) {
 // ---------- yahan se bot chalta hai ----------
 const _text = (msg && msg.text) || "";
 try {
-  if (/^\/start(@\S+)?(\s|$)/i.test(_text)) await onStart(chat.id, user.id);
+  const _chain = await db.bot.get("chain:" + chat.id, 0);
+  if (_chain && Date.now() - _chain < 15000) {          // yeh run bot ne khud chalaya hai: sirf kaam aage chalao
+    await db.bot.set("chain:" + chat.id, 0);
+    await autoResume(chat.id, true);
+  } else if (/^\/start(@\S+)?(\s|$)/i.test(_text)) await onStart(chat.id, user.id);
   else await onText(chat.id, user.id, _text);
 } catch (e) {
   try {

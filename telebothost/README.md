@@ -37,7 +37,7 @@ Commands bhi chalti hain: `/delay 200`, `/parallel 5`, `/settings`, `/add <links
 | `THREADS` | default parallel calls (10). Bot mein `⚡ Parallel` se badlein |
 | `DELAY_MS` | default delay ms (0). Bot mein `⏱ Delay (ms)` se badlein |
 
-Hosting ek run ko takreeban 25 second hi chalne deti hai. Bada kaam beech mein ruke to koi bhi button dabayein, bot wahin se aage chala dega.
+Hosting ek run ko takreeban 25 second hi chalne deti hai. Bot khud ko dobara chala kar kaam aage chalata rehta hai (Bot.runCommand). Agar phir bhi ruke to koi bhi button dabayein, bot wahin se aage chala dega.
 
 ## API kaam na kare to
 `🧪 Test API` dabayein — har API ka asli jawab (status aur text) dikhega.
