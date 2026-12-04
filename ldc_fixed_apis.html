@@ -48,7 +48,9 @@
   <p class="sub" id="sub"></p>
 
   <div class="card">
-    <label for="count">Har API kitni baar call ho?</label>
+    <label for="num">1️⃣ Number enter karein</label>
+    <input id="num" type="text" placeholder="Jaise 1234567890" inputmode="numeric" autocomplete="off" style="margin-bottom:16px">
+    <label for="count">2️⃣ Har API kitni baar call ho?</label>
     <input id="count" type="number" min="1" value="100" inputmode="numeric">
     <div class="row">
       <button id="start">🚀 Start</button>
@@ -70,14 +72,20 @@
    YAHAN APNI APIs LIKHEIN
    - Har API "  " quotes ke andar, aur aakhir mein comma ,
    - Jitni chahein add karein: 2, 3, 4, 5, 10... bas neeche nayi line bana dein.
+   - API mein jahan "number=" likha hai, wahan ki value khud badal kar woh
+     number lag jayega jo user page par likhega. (Ya link mein {number} likh dein.)
    ===================================================================== */
 const APIS = [
-  "https://example.com/api1?uid=123",
-  "https://example.com/api2?uid=123",
-  "https://example.com/api3?uid=123",
-  // "https://example.com/api4?uid=123",
-  // "https://example.com/api5?uid=123",
+  "https://example.com/api1?number=123",
+  "https://example.com/api2?number=123",
+  "https://example.com/api3?number=123",
+  // "https://example.com/api4?number=123",
+  // "https://example.com/api5?number=123",
 ];
+
+// API link ke kin naamon ki value user ke number se badalni hai.
+// Agar aap ki API mein "uid=" hai to aise likhein: ["number", "uid"]
+const NUMBER_KEYS = ["number"];
 
 const PARALLEL = 10;   // ek saath kitni calls (zyada = tez)
 const DELAY_MS = 10;   // har call ke baad 10 ms rukna (fixed)
@@ -104,15 +112,33 @@ async function tryLogin() {
 $("pwBtn").onclick = tryLogin;
 $("pw").onkeydown = e => { if (e.key === "Enter") tryLogin(); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const apis = APIS.map(u => String(u).trim()).filter(u => /^https?:\/\//i.test(u)).map(url => ({ url, noCors: false }));
+const apis = APIS.map(u => String(u).trim()).filter(u => /^https?:\/\//i.test(u)).map(tpl => ({ tpl, url: tpl, noCors: false }));
+
+// API link mein user ka number lagao
+function fillNumber(tpl, num) {
+  const v = encodeURIComponent(num);
+  let u = tpl.replace(/\{number\}/gi, v);
+  NUMBER_KEYS.forEach(k => {
+    const key = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    u = u.replace(new RegExp("([?&]" + key + "=)[^&#]*", "gi"), (m, p1) => p1 + v);
+  });
+  return u;
+}
+function showUrls() {
+  const num = $("num").value.trim();
+  apis.forEach((a, i) => { $("u" + i).textContent = num ? fillNumber(a.tpl, num) : a.tpl; });
+}
 let running = false, stopped = false;
 
 $("sub").textContent = apis.length + " API(s) file mein save hain";
 $("apiList").innerHTML = apis.length
-  ? apis.map((a, i) => `<div class="api"><b>API ${i + 1}</b><div class="u">${a.url.replace(/</g, "&lt;")}</div>
+  ? apis.map((a, i) => `<div class="api"><b>API ${i + 1}</b><div class="u" id="u${i}"></div>
       <span id="t${i}">0 / 0</span> · <span class="ok" id="o${i}">✔ 0</span> · <span class="bad" id="e${i}">✖ 0</span>
       <div class="bar"><div id="b${i}"></div></div></div>`).join("")
   : `<div class="bad">HTML file ke andar APIS list mein koi API nahi hai.</div>`;
+try { $("num").value = localStorage.getItem("ldc_num") || ""; } catch (e) {}
+$("num").oninput = showUrls;
+showUrls();
 
 async function callOnce(a) {
   const ctrl = new AbortController();
@@ -131,11 +157,16 @@ async function callOnce(a) {
 
 $("start").onclick = async () => {
   if (running || !apis.length) return;
+  const num = $("num").value.trim();
+  if (!num) { alert("Pehle number enter karein."); $("num").focus(); return; }
+  try { localStorage.setItem("ldc_num", num); } catch (e) {}
+  apis.forEach(a => { a.url = fillNumber(a.tpl, num); a.noCors = false; });
+  showUrls();
   let count = parseInt($("count").value, 10);
   if (!(count >= 1)) { alert("1 ya us se bara number likhein."); return; }
 
   running = true; stopped = false;
-  $("start").disabled = true; $("stop").disabled = false; $("count").disabled = true;
+  $("start").disabled = true; $("stop").disabled = false; $("count").disabled = true; $("num").disabled = true;
 
   const per = apis.map(() => ({ done: 0, ok: 0, err: 0 }));
   const total = apis.length * count;
@@ -172,7 +203,7 @@ $("start").onclick = async () => {
   clearInterval(timer); draw();
   $("stats").textContent += stopped ? " · ⏹ Ruk gaya" : " · ✅ Mukammal!";
   running = false;
-  $("start").disabled = false; $("stop").disabled = true; $("count").disabled = false;
+  $("start").disabled = false; $("stop").disabled = true; $("count").disabled = false; $("num").disabled = false;
 };
 
 $("stop").onclick = () => { stopped = true; $("stop").disabled = true; };
