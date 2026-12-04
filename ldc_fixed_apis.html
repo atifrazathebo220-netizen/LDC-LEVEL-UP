@@ -26,10 +26,23 @@
   .api:first-child { border-top:0; padding-top:0; }
   .api .u { color:var(--muted); font-size:12px; word-break:break-all; margin-bottom:6px; }
   .api .bar { height:8px; margin-top:6px; }
+  #login { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:16px; z-index:9; }
+  #login .card { width:100%; max-width:360px; }
+  #login input { font-size:20px; margin-bottom:12px; }
+  #loginErr { color:var(--bad); font-size:14px; min-height:18px; margin-top:8px; }
   .ok { color:var(--ok); } .bad { color:var(--bad); }
 </style>
 </head>
 <body>
+<div id="login">
+  <div class="card">
+    <h1>🔒 LDC</h1>
+    <p class="sub">Password daalein</p>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="pwBtn" style="width:100%">Login</button>
+    <div id="loginErr"></div>
+  </div>
+</div>
 <div class="wrap">
   <h1>LDC API Caller</h1>
   <p class="sub" id="sub"></p>
@@ -71,6 +84,25 @@ const DELAY_MS = 10;   // har call ke baad 10 ms rukna (fixed)
 /* ===================================================================== */
 
 const $ = id => document.getElementById(id);
+
+// ---------- password (LDC-313) ----------
+const PASS_HASH = "8dac3d0559ac0388205280a1ba580ff6db528860fcddd78fc284a7afca97a167";
+async function sha256(t) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function unlock() { $("login").style.display = "none"; }
+try { if (sessionStorage.getItem("ldc_ok") === PASS_HASH) unlock(); } catch (e) {}
+async function tryLogin() {
+  try {
+    if (await sha256($("pw").value.trim()) === PASS_HASH) {
+      try { sessionStorage.setItem("ldc_ok", PASS_HASH); } catch (e) {}
+      unlock();
+    } else { $("loginErr").textContent = "❌ Galat password"; $("pw").value = ""; }
+  } catch (e) { $("loginErr").textContent = "Is browser mein login nahi chal raha. Chrome mein kholein."; }
+}
+$("pwBtn").onclick = tryLogin;
+$("pw").onkeydown = e => { if (e.key === "Enter") tryLogin(); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const apis = APIS.map(u => String(u).trim()).filter(u => /^https?:\/\//i.test(u)).map(url => ({ url, noCors: false }));
 let running = false, stopped = false;
