@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LDC API Caller</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#8b92a5; --accent:#4f8cff; --ok:#2ecc71; --bad:#ff5c5c; --line:#2a2f3a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .wrap { max-width:520px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  label { display:block; font-size:14px; color:var(--muted); margin-bottom:8px; }
+  input { width:100%; font-size:28px; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#0b0d11; color:var(--text); text-align:center; }
+  .row { display:flex; gap:10px; margin-top:14px; }
+  button { flex:1; font-size:18px; font-weight:600; padding:14px; border:0; border-radius:10px; cursor:pointer; color:#fff; background:var(--accent); }
+  button.stop { background:#3a3f4b; }
+  button:disabled { opacity:.45; cursor:default; }
+  .bar { height:16px; background:#0b0d11; border-radius:8px; overflow:hidden; border:1px solid var(--line); }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .2s; }
+  .big { font-size:34px; font-weight:700; margin:10px 0 2px; }
+  .stats { color:var(--muted); font-size:14px; }
+  .api { padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+  .api:first-child { border-top:0; padding-top:0; }
+  .api .u { color:var(--muted); font-size:12px; word-break:break-all; margin-bottom:6px; }
+  .api .bar { height:8px; margin-top:6px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>LDC API Caller</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="card">
+    <label for="count">Har API kitni baar call ho?</label>
+    <input id="count" type="number" min="1" value="100" inputmode="numeric">
+    <div class="row">
+      <button id="start">🚀 Start</button>
+      <button id="stop" class="stop" disabled>⏹ Stop</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="bar"><div id="totalBar"></div></div>
+    <div class="big" id="pct">0%</div>
+    <div class="stats" id="stats">Number likh kar Start dabayein.</div>
+  </div>
+
+  <div class="card" id="apiList"></div>
+</div>
+
+<script>
+/* =====================================================================
+   YAHAN APNI APIs LIKHEIN
+   - Har API "  " quotes ke andar, aur aakhir mein comma ,
+   - Jitni chahein add karein: 2, 3, 4, 5, 10... bas neeche nayi line bana dein.
+   ===================================================================== */
+const APIS = [
+  "https://example.com/api1?uid=123",
+  "https://example.com/api2?uid=123",
+  "https://example.com/api3?uid=123",
+  // "https://example.com/api4?uid=123",
+  // "https://example.com/api5?uid=123",
+];
+
+const PARALLEL = 10;   // ek saath kitni calls (zyada = tez)
+const DELAY_MS = 0;    // har call ke baad kitne ms rukna (0 = sab se tez)
+/* ===================================================================== */
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const apis = APIS.map(u => String(u).trim()).filter(u => /^https?:\/\//i.test(u)).map(url => ({ url, noCors: false }));
+let running = false, stopped = false;
+
+$("sub").textContent = apis.length + " API(s) file mein save hain";
+$("apiList").innerHTML = apis.length
+  ? apis.map((a, i) => `<div class="api"><b>API ${i + 1}</b><div class="u">${a.url.replace(/</g, "&lt;")}</div>
+      <span id="t${i}">0 / 0</span> · <span class="ok" id="o${i}">✔ 0</span> · <span class="bad" id="e${i}">✖ 0</span>
+      <div class="bar"><div id="b${i}"></div></div></div>`).join("")
+  : `<div class="bad">HTML file ke andar APIS list mein koi API nahi hai.</div>`;
+
+async function callOnce(a) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 20000);
+  const usedNoCors = a.noCors;
+  try {
+    if (usedNoCors) { await fetch(a.url, { mode: "no-cors", cache: "no-store", signal: ctrl.signal }); return true; }
+    const res = await fetch(a.url, { cache: "no-store", signal: ctrl.signal });
+    return res.ok;
+  } catch (e) {
+    if (e.name === "AbortError") return false;
+    if (!usedNoCors) { a.noCors = true; return true; }   // CORS: jawab padh nahi sakte, lekin call chali gayi
+    return false;
+  } finally { clearTimeout(to); }
+}
+
+$("start").onclick = async () => {
+  if (running || !apis.length) return;
+  let count = parseInt($("count").value, 10);
+  if (!(count >= 1)) { alert("1 ya us se bara number likhein."); return; }
+
+  running = true; stopped = false;
+  $("start").disabled = true; $("stop").disabled = false; $("count").disabled = true;
+
+  const per = apis.map(() => ({ done: 0, ok: 0, err: 0 }));
+  const total = apis.length * count;
+  let next = 0, done = 0, ok = 0, err = 0;
+  const t0 = Date.now();
+
+  const draw = () => {
+    const pct = Math.floor(done * 100 / total);
+    $("totalBar").style.width = pct + "%";
+    $("pct").textContent = pct + "%";
+    $("stats").textContent = `${done} / ${total} calls · ✔ ${ok} · ✖ ${err} · ${((Date.now() - t0) / 1000).toFixed(1)}s`;
+    per.forEach((p, i) => {
+      $("t" + i).textContent = `${p.done} / ${count}`;
+      $("o" + i).textContent = "✔ " + p.ok;
+      $("e" + i).textContent = "✖ " + p.err;
+      $("b" + i).style.width = Math.floor(p.done * 100 / count) + "%";
+    });
+  };
+  draw();
+  const timer = setInterval(draw, 200);
+
+  async function worker() {
+    while (!stopped && next < total) {
+      const n = next++;
+      const i = n % apis.length;              // har API ko baari baari
+      const good = await callOnce(apis[i]);
+      per[i].done++; done++;
+      if (good) { per[i].ok++; ok++; } else { per[i].err++; err++; }
+      if (DELAY_MS > 0) await sleep(DELAY_MS);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, total) }, worker));
+
+  clearInterval(timer); draw();
+  $("stats").textContent += stopped ? " · ⏹ Ruk gaya" : " · ✅ Mukammal!";
+  running = false;
+  $("start").disabled = false; $("stop").disabled = true; $("count").disabled = false;
+};
+
+$("stop").onclick = () => { stopped = true; $("stop").disabled = true; };
+</script>
+</body>
+</html>
