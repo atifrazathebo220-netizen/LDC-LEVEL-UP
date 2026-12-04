@@ -3,73 +3,248 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LDC API Caller</title>
+<title>Legend Cheats</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#8b92a5; --accent:#4f8cff; --ok:#2ecc71; --bad:#ff5c5c; --line:#2a2f3a; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  .wrap { max-width:520px; margin:0 auto; padding:24px 16px; }
-  h1 { font-size:22px; margin:0 0 4px; }
-  .sub { color:var(--muted); font-size:14px; margin:0 0 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
-  label { display:block; font-size:14px; color:var(--muted); margin-bottom:8px; }
-  input { width:100%; font-size:28px; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#0b0d11; color:var(--text); text-align:center; }
-  .row { display:flex; gap:10px; margin-top:14px; }
-  button { flex:1; font-size:18px; font-weight:600; padding:14px; border:0; border-radius:10px; cursor:pointer; color:#fff; background:var(--accent); }
-  button.stop { background:#3a3f4b; }
-  button:disabled { opacity:.45; cursor:default; }
-  .bar { height:16px; background:#0b0d11; border-radius:8px; overflow:hidden; border:1px solid var(--line); }
-  .bar > div { height:100%; width:0; background:var(--accent); transition:width .2s; }
-  .big { font-size:34px; font-weight:700; margin:10px 0 2px; }
-  .stats { color:var(--muted); font-size:14px; }
-  .api { padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
-  .api:first-child { border-top:0; padding-top:0; }
-  .api .u { color:var(--muted); font-size:12px; word-break:break-all; margin-bottom:6px; }
-  .api .bar { height:8px; margin-top:6px; }
-  #login { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:16px; z-index:9; }
-  #login .card { width:100%; max-width:360px; }
-  #login input { font-size:20px; margin-bottom:12px; }
-  #loginErr { color:var(--bad); font-size:14px; min-height:18px; margin-top:8px; }
-  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  :root {
+    --bg: #07070a; --bg2: #0e0d12;
+    --gold: #e9c46a; --gold-hi: #fbe7a1; --gold-lo: #a8792a;
+    --text: #f1ece0; --muted: #9a927f; --line: rgba(233,196,106,.18);
+    --glass: rgba(20,18,24,.72); --ok: #5fd38d; --bad: #ff6b6b;
+    --goldGrad: linear-gradient(135deg, #fbe7a1 0%, #e9c46a 35%, #a8792a 70%, #f3d58a 100%);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    overflow-x: hidden;
+  }
+  .display { font-family: Cinzel, Georgia, "Times New Roman", serif; letter-spacing: .14em; }
+  .goldText { background: var(--goldGrad); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 5s linear infinite; }
+  @keyframes shine { to { background-position: 200% center; } }
+
+  /* ---------- background ---------- */
+  #bgfx { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .glow { position: fixed; z-index: 0; pointer-events: none; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(80px); opacity: .16; }
+  .glow.a { background: #e9c46a; top: -35vmax; left: -25vmax; animation: drift 18s ease-in-out infinite alternate; }
+  .glow.b { background: #7a4d12; bottom: -40vmax; right: -30vmax; animation: drift 22s ease-in-out infinite alternate-reverse; }
+  @keyframes drift { to { transform: translate(8vmax, 6vmax) scale(1.08); } }
+
+  /* ---------- crest ---------- */
+  .crest { position: relative; width: 112px; height: 112px; margin: 0 auto; }
+  .crest .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent;
+    background: var(--goldGrad) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .crest .ring.dash { inset: -10px; border: 1px dashed rgba(233,196,106,.45); background: none; -webkit-mask: none; mask: none; animation: spin 18s linear infinite; }
+  .crest .mono { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; font-weight: 900; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- screens ---------- */
+  .screen { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .hidden { display: none !important; }
+
+  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 20px; padding: 22px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 20px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04); }
+
+  #login .card { width: 100%; max-width: 380px; text-align: center; padding: 34px 24px 26px; animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+  #login h1 { font-size: 26px; margin: 26px 0 4px; font-weight: 900; }
+  #login .by { color: var(--muted); font-size: 12px; letter-spacing: .32em; text-transform: uppercase; margin-bottom: 26px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+
+  label { display: block; text-align: left; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px 2px; }
+  input {
+    width: 100%; font: 600 22px/1.2 Inter, system-ui, sans-serif; padding: 14px 16px; text-align: center;
+    color: var(--text); background: rgba(0,0,0,.45); border: 1px solid var(--line); border-radius: 14px; outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  input:focus { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(233,196,106,.12); }
+  input:disabled { opacity: .55; }
+  input[type=number]::-webkit-inner-spin-button { opacity: .4; }
+
+  .btn {
+    position: relative; overflow: hidden; width: 100%; border: 0; border-radius: 14px; padding: 15px 16px; cursor: pointer;
+    font: 700 15px/1 Cinzel, Georgia, serif; letter-spacing: .2em; color: #1a1206; background: var(--goldGrad);
+    box-shadow: 0 8px 24px rgba(233,196,106,.25); transition: transform .15s, box-shadow .2s, opacity .2s;
+  }
+  .btn::after { content: ""; position: absolute; top: 0; left: -60%; width: 40%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-20deg); animation: sweep 3.2s ease-in-out infinite; }
+  @keyframes sweep { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+  .btn:active { transform: scale(.98); }
+  .btn.ghost { background: transparent; color: var(--gold); border: 1px solid var(--line); box-shadow: none; }
+  .btn.ghost::after { display: none; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  #loginErr { color: var(--bad); font-size: 13px; min-height: 18px; margin-top: 12px; }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+  .contact {
+    display: inline-flex; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 18px; border-radius: 999px;
+    color: var(--gold-hi); text-decoration: none; font: 600 12px/1 Inter, sans-serif; letter-spacing: .18em;
+    border: 1px solid var(--line); background: rgba(233,196,106,.06); transition: background .2s, border-color .2s;
+  }
+  .contact:hover { background: rgba(233,196,106,.14); border-color: var(--gold); }
+  .contact .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* ---------- intro ---------- */
+  #intro { z-index: 8; background: radial-gradient(circle at 50% 45%, #15110a 0%, var(--bg) 60%); flex-direction: column; text-align: center; }
+  #intro .crest { width: 140px; height: 140px; animation: crestIn 1.1s cubic-bezier(.2,.8,.2,1) both; }
+  #intro .crest .mono { font-size: 52px; }
+  #intro .burst { position: absolute; inset: -40px; border-radius: 50%; border: 1px solid var(--gold); opacity: 0; animation: burst 1.4s .5s ease-out both; }
+  @keyframes crestIn { from { opacity: 0; transform: scale(.3) rotate(-120deg); filter: blur(8px); } }
+  @keyframes burst { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: scale(2.2); } }
+  #intro .title { margin-top: 34px; font-size: clamp(26px, 8vw, 46px); font-weight: 900; }
+  #intro .title span { display: inline-block; opacity: 0; transform: translateY(24px); animation: letter .6s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes letter { to { opacity: 1; transform: none; } }
+  #intro .owner { margin-top: 14px; font-size: 12px; letter-spacing: .5em; color: var(--muted); opacity: 0; animation: fadeUp .8s 1.5s forwards; }
+  #intro .owner b { color: var(--gold-hi); font-weight: 600; }
+  #intro .line { width: 0; height: 1px; margin: 16px auto 0; background: var(--goldGrad); animation: line 1s 1.7s ease-out forwards; }
+  @keyframes line { to { width: min(260px, 60vw); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  #intro.out { animation: introOut .7s ease-in forwards; }
+  @keyframes introOut { to { opacity: 0; transform: scale(1.06); filter: blur(6px); } }
+
+  /* ---------- panel ---------- */
+  #app { position: relative; z-index: 2; max-width: 540px; margin: 0 auto; padding: 22px 16px 40px; }
+  #app.enter > * { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+  #app.enter > *:nth-child(2) { animation-delay: .08s; } #app.enter > *:nth-child(3) { animation-delay: .16s; }
+  #app.enter > *:nth-child(4) { animation-delay: .24s; } #app.enter > *:nth-child(5) { animation-delay: .32s; }
+
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  header .crest { width: 54px; height: 54px; margin: 0; flex: none; }
+  header .crest .mono { font-size: 20px; }
+  header .crest .ring.dash { inset: -6px; }
+  header h1 { font-size: 20px; font-weight: 900; line-height: 1.1; }
+  header .badge { display: inline-block; margin-top: 6px; font-size: 10px; letter-spacing: .28em; color: var(--muted); }
+  header .badge b { color: var(--gold-hi); font-weight: 600; }
+
+  .section { margin-bottom: 16px; }
+  .field + .field { margin-top: 16px; }
+  .btnRow { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 18px; }
+
+  .meter { display: flex; align-items: center; gap: 20px; }
+  .ringWrap { position: relative; width: 120px; height: 120px; flex: none; }
+  .ringWrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ringWrap .track { stroke: rgba(255,255,255,.06); }
+  .ringWrap .val { stroke: url(#g); stroke-linecap: round; transition: stroke-dashoffset .25s; filter: drop-shadow(0 0 6px rgba(233,196,106,.45)); }
+  .ringWrap .pct { position: absolute; inset: 0; display: grid; place-items: center; font: 900 26px/1 Cinzel, Georgia, serif; }
+  .stats { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .stat small { display: block; font-size: 10px; letter-spacing: .2em; color: var(--muted); text-transform: uppercase; }
+  .stat b { display: block; margin-top: 4px; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .stat .ok { color: var(--ok); } .stat .bad { color: var(--bad); }
+  #status { margin-top: 14px; font-size: 13px; color: var(--muted); text-align: center; letter-spacing: .06em; min-height: 18px; }
+  #status.done { color: var(--gold-hi); }
+
+  .apiRow { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(233,196,106,.08); }
+  .apiRow:first-child { border-top: 0; padding-top: 0; } .apiRow:last-child { padding-bottom: 0; }
+  .apiRow .nm { width: 64px; font: 700 12px/1 Cinzel, Georgia, serif; letter-spacing: .12em; color: var(--gold); }
+  .apiRow .mini { flex: 1; height: 6px; border-radius: 6px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .apiRow .mini div { height: 100%; width: 0; background: var(--goldGrad); transition: width .25s; }
+  .apiRow .cnt { width: 96px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .apiRow .cnt .bad { color: var(--bad); }
+  .cardTitle { font-size: 11px; letter-spacing: .28em; color: var(--muted); text-transform: uppercase; margin-bottom: 14px; }
+
+  footer { text-align: center; margin-top: 6px; }
+  footer .copy { margin-top: 14px; font-size: 10px; letter-spacing: .3em; color: #5d574a; }
+
+  @media (max-width: 420px) {
+    .meter { flex-direction: column; } .stats { width: 100%; }
+    .apiRow .cnt { width: 84px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
-<div id="login">
-  <div class="card">
-    <h1>🔒 LDC</h1>
-    <p class="sub">Password daalein</p>
-    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
-    <button id="pwBtn" style="width:100%">Login</button>
+<canvas id="bgfx"></canvas>
+<div class="glow a"></div><div class="glow b"></div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login" class="screen">
+  <div class="card" id="loginCard">
+    <div class="crest"><div class="ring dash"></div><div class="ring"></div><div class="mono display goldText">LC</div></div>
+    <h1 class="display goldText">LEGEND CHEATS</h1>
+    <div class="by">by Atif Raza</div>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" placeholder="••••••" autocomplete="current-password">
+    <button id="pwBtn" class="btn" style="margin-top:16px">ENTER</button>
     <div id="loginErr"></div>
+    <a class="contact" href="https://wa.me/923710340218" target="_blank" rel="noopener"><span class="dot"></span>ADMIN CONTACT ↗</a>
   </div>
 </div>
-<div class="wrap">
-  <h1>LDC API Caller</h1>
-  <p class="sub" id="sub"></p>
 
-  <div class="card">
-    <label for="num">1️⃣ Number enter karein</label>
-    <input id="num" type="text" placeholder="Jaise 1234567890" inputmode="numeric" autocomplete="off" style="margin-bottom:16px">
-    <label for="count">2️⃣ Har API kitni baar call ho?</label>
-    <input id="count" type="number" min="1" value="100" inputmode="numeric">
-    <div class="row">
-      <button id="start">🚀 Start</button>
-      <button id="stop" class="stop" disabled>⏹ Stop</button>
+<!-- ============ INTRO ============ -->
+<div id="intro" class="screen hidden">
+  <div class="crest"><div class="burst"></div><div class="ring dash"></div><div class="ring"></div><div class="mono display goldText">LC</div></div>
+  <div class="title display goldText" id="introTitle"></div>
+  <div class="line"></div>
+  <div class="owner display">OWNER · <b>ATIF RAZA</b></div>
+</div>
+
+<!-- ============ PANEL ============ -->
+<main id="app" class="hidden">
+  <header>
+    <div class="crest"><div class="ring dash"></div><div class="ring"></div><div class="mono display goldText">LC</div></div>
+    <div>
+      <h1 class="display goldText">LEGEND CHEATS</h1>
+      <div class="badge display">OWNER · <b>ATIF RAZA</b></div>
+    </div>
+  </header>
+
+  <div class="card section">
+    <div class="field">
+      <label for="num">1 · Number enter karein</label>
+      <input id="num" type="text" placeholder="Jaise 1234567890" inputmode="numeric" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="count">2 · Kitni baar</label>
+      <input id="count" type="number" min="1" value="100" inputmode="numeric">
+    </div>
+    <div class="btnRow">
+      <button id="start" class="btn">START</button>
+      <button id="stop" class="btn ghost" disabled>STOP</button>
     </div>
   </div>
 
-  <div class="card">
-    <div class="bar"><div id="totalBar"></div></div>
-    <div class="big" id="pct">0%</div>
-    <div class="stats" id="stats">Number likh kar Start dabayein.</div>
+  <div class="card section">
+    <div class="meter">
+      <div class="ringWrap">
+        <svg viewBox="0 0 120 120">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7a1"/><stop offset=".5" stop-color="#e9c46a"/><stop offset="1" stop-color="#a8792a"/></linearGradient></defs>
+          <circle class="track" cx="60" cy="60" r="52" fill="none" stroke-width="9"/>
+          <circle class="val" id="ring" cx="60" cy="60" r="52" fill="none" stroke-width="9"/>
+        </svg>
+        <div class="pct goldText" id="pct">0%</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><small>Calls</small><b id="sDone">0 / 0</b></div>
+        <div class="stat"><small>Time</small><b id="sTime">0.0s</b></div>
+        <div class="stat"><small>Success</small><b class="ok" id="sOk">0</b></div>
+        <div class="stat"><small>Failed</small><b class="bad" id="sErr">0</b></div>
+      </div>
+    </div>
+    <div id="status">Number aur count likh kar START dabayein.</div>
   </div>
 
-  <div class="card" id="apiList"></div>
-</div>
+  <div class="card section">
+    <div class="cardTitle">Progress</div>
+    <div id="apiList"></div>
+  </div>
+
+  <footer>
+    <a class="contact" href="https://wa.me/923710340218" target="_blank" rel="noopener"><span class="dot"></span>ADMIN CONTACT ↗</a>
+    <div class="copy display">© LEGEND CHEATS · ATIF RAZA</div>
+  </footer>
+</main>
 
 <script>
 /* =====================================================================
-   YAHAN APNI APIs LIKHEIN
+   YAHAN APNI APIs LIKHEIN  (yeh page par kisi ko nazar nahi aati)
    - Har API "  " quotes ke andar, aur aakhir mein comma ,
    - Jitni chahein add karein: 2, 3, 4, 5, 10... bas neeche nayi line bana dein.
    - API mein jahan "number=" likha hai, wahan ki value khud badal kar woh
@@ -92,29 +267,75 @@ const DELAY_MS = 10;   // har call ke baad 10 ms rukna (fixed)
 /* ===================================================================== */
 
 const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// ---------- password (LDC-313) ----------
+/* ---------- background particles ---------- */
+(function () {
+  const c = $("bgfx"), x = c.getContext("2d");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let w, h, dots;
+  const size = () => {
+    w = c.width = innerWidth * devicePixelRatio; h = c.height = innerHeight * devicePixelRatio;
+    c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px";
+    dots = Array.from({ length: Math.min(60, Math.floor(innerWidth / 14)) }, () => ({
+      x: Math.random() * w, y: Math.random() * h, r: (Math.random() * 1.6 + .4) * devicePixelRatio,
+      s: (Math.random() * .25 + .05) * devicePixelRatio, a: Math.random() * .5 + .15 }));
+  };
+  size(); addEventListener("resize", size);
+  (function tick() {
+    x.clearRect(0, 0, w, h);
+    for (const d of dots) {
+      d.y -= d.s; if (d.y < -5) { d.y = h + 5; d.x = Math.random() * w; }
+      x.beginPath(); x.arc(d.x, d.y, d.r, 0, 7); x.fillStyle = `rgba(233,196,106,${d.a})`; x.fill();
+    }
+    requestAnimationFrame(tick);
+  })();
+})();
+
+/* ---------- password (LDC-313) ---------- */
 const PASS_HASH = "8dac3d0559ac0388205280a1ba580ff6db528860fcddd78fc284a7afca97a167";
 async function sha256(t) {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
-  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(b)).map(v => v.toString(16).padStart(2, "0")).join("");
 }
-function unlock() { $("login").style.display = "none"; }
-try { if (sessionStorage.getItem("ldc_ok") === PASS_HASH) unlock(); } catch (e) {}
+
+function showApp() {
+  $("app").classList.remove("hidden");
+  $("app").classList.add("enter");
+}
+function playIntro() {
+  $("login").classList.add("hidden");
+  const t = "LEGEND CHEATS";
+  $("introTitle").innerHTML = [...t].map((ch, i) =>
+    `<span style="animation-delay:${.55 + i * .06}s">${ch === " " ? "&nbsp;" : ch}</span>`).join("");
+  $("intro").classList.remove("hidden");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  setTimeout(() => {
+    $("intro").classList.add("out");
+    setTimeout(() => { $("intro").classList.add("hidden"); showApp(); }, reduce ? 0 : 650);
+  }, reduce ? 300 : 3000);
+}
+
+try { if (sessionStorage.getItem("ldc_ok") === PASS_HASH) { $("login").classList.add("hidden"); showApp(); } } catch (e) {}
+
 async function tryLogin() {
   try {
     if (await sha256($("pw").value.trim()) === PASS_HASH) {
       try { sessionStorage.setItem("ldc_ok", PASS_HASH); } catch (e) {}
-      unlock();
-    } else { $("loginErr").textContent = "❌ Galat password"; $("pw").value = ""; }
+      playIntro();
+    } else {
+      $("loginErr").textContent = "Galat password";
+      $("pw").value = "";
+      const c = $("loginCard"); c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake");
+    }
   } catch (e) { $("loginErr").textContent = "Is browser mein login nahi chal raha. Chrome mein kholein."; }
 }
 $("pwBtn").onclick = tryLogin;
 $("pw").onkeydown = e => { if (e.key === "Enter") tryLogin(); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- APIs ---------- */
 const apis = APIS.map(u => String(u).trim()).filter(u => /^https?:\/\//i.test(u)).map(tpl => ({ tpl, url: tpl, noCors: false }));
 
-// API link mein user ka number lagao
 function fillNumber(tpl, num) {
   const v = encodeURIComponent(num);
   let u = tpl.replace(/\{number\}/gi, v);
@@ -124,21 +345,17 @@ function fillNumber(tpl, num) {
   });
   return u;
 }
-function showUrls() {
-  const num = $("num").value.trim();
-  apis.forEach((a, i) => { $("u" + i).textContent = num ? fillNumber(a.tpl, num) : a.tpl; });
-}
-let running = false, stopped = false;
 
-$("sub").textContent = apis.length + " API(s) file mein save hain";
 $("apiList").innerHTML = apis.length
-  ? apis.map((a, i) => `<div class="api"><b>API ${i + 1}</b><div class="u" id="u${i}"></div>
-      <span id="t${i}">0 / 0</span> · <span class="ok" id="o${i}">✔ 0</span> · <span class="bad" id="e${i}">✖ 0</span>
-      <div class="bar"><div id="b${i}"></div></div></div>`).join("")
-  : `<div class="bad">HTML file ke andar APIS list mein koi API nahi hai.</div>`;
+  ? apis.map((a, i) => `<div class="apiRow"><div class="nm">API ${i + 1}</div>
+      <div class="mini"><div id="b${i}"></div></div>
+      <div class="cnt"><span id="t${i}">0 / 0</span> <span class="bad" id="e${i}"></span></div></div>`).join("")
+  : `<div style="color:var(--bad);font-size:13px">HTML file ke andar APIS list mein koi API nahi hai.</div>`;
+
+const RING_LEN = 2 * Math.PI * 52;
+$("ring").style.strokeDasharray = RING_LEN;
+$("ring").style.strokeDashoffset = RING_LEN;
 try { $("num").value = localStorage.getItem("ldc_num") || ""; } catch (e) {}
-$("num").oninput = showUrls;
-showUrls();
 
 async function callOnce(a) {
   const ctrl = new AbortController();
@@ -155,18 +372,24 @@ async function callOnce(a) {
   } finally { clearTimeout(to); }
 }
 
+let running = false, stopped = false;
+function lock(on) {
+  $("start").disabled = on; $("stop").disabled = !on;
+  $("num").disabled = on; $("count").disabled = on;
+}
+
 $("start").onclick = async () => {
-  if (running || !apis.length) return;
+  if (running) return;
+  if (!apis.length) { alert("File mein koi API nahi hai."); return; }
   const num = $("num").value.trim();
   if (!num) { alert("Pehle number enter karein."); $("num").focus(); return; }
+  const count = parseInt($("count").value, 10);
+  if (!(count >= 1)) { alert("Kitni baar: 1 ya us se bara number likhein."); $("count").focus(); return; }
   try { localStorage.setItem("ldc_num", num); } catch (e) {}
   apis.forEach(a => { a.url = fillNumber(a.tpl, num); a.noCors = false; });
-  showUrls();
-  let count = parseInt($("count").value, 10);
-  if (!(count >= 1)) { alert("1 ya us se bara number likhein."); return; }
 
-  running = true; stopped = false;
-  $("start").disabled = true; $("stop").disabled = false; $("count").disabled = true; $("num").disabled = true;
+  running = true; stopped = false; lock(true);
+  $("status").className = ""; $("status").textContent = "Chal raha hai...";
 
   const per = apis.map(() => ({ done: 0, ok: 0, err: 0 }));
   const total = apis.length * count;
@@ -175,23 +398,24 @@ $("start").onclick = async () => {
 
   const draw = () => {
     const pct = Math.floor(done * 100 / total);
-    $("totalBar").style.width = pct + "%";
+    $("ring").style.strokeDashoffset = RING_LEN * (1 - done / total);
     $("pct").textContent = pct + "%";
-    $("stats").textContent = `${done} / ${total} calls · ✔ ${ok} · ✖ ${err} · ${((Date.now() - t0) / 1000).toFixed(1)}s`;
+    $("sDone").textContent = done + " / " + total;
+    $("sOk").textContent = ok;
+    $("sErr").textContent = err;
+    $("sTime").textContent = ((Date.now() - t0) / 1000).toFixed(1) + "s";
     per.forEach((p, i) => {
-      $("t" + i).textContent = `${p.done} / ${count}`;
-      $("o" + i).textContent = "✔ " + p.ok;
-      $("e" + i).textContent = "✖ " + p.err;
+      $("t" + i).textContent = p.done + " / " + count;
+      $("e" + i).textContent = p.err ? "✖" + p.err : "";
       $("b" + i).style.width = Math.floor(p.done * 100 / count) + "%";
     });
   };
   draw();
-  const timer = setInterval(draw, 200);
+  const timer = setInterval(draw, 150);
 
   async function worker() {
     while (!stopped && next < total) {
-      const n = next++;
-      const i = n % apis.length;              // har API ko baari baari
+      const i = next++ % apis.length;          // har API ko baari baari
       const good = await callOnce(apis[i]);
       per[i].done++; done++;
       if (good) { per[i].ok++; ok++; } else { per[i].err++; err++; }
@@ -201,9 +425,9 @@ $("start").onclick = async () => {
   await Promise.all(Array.from({ length: Math.min(PARALLEL, total) }, worker));
 
   clearInterval(timer); draw();
-  $("stats").textContent += stopped ? " · ⏹ Ruk gaya" : " · ✅ Mukammal!";
-  running = false;
-  $("start").disabled = false; $("stop").disabled = true; $("count").disabled = false; $("num").disabled = false;
+  $("status").className = "done";
+  $("status").textContent = stopped ? "Ruk gaya" : "✦ Mukammal ✦";
+  running = false; lock(false);
 };
 
 $("stop").onclick = () => { stopped = true; $("stop").disabled = true; };
