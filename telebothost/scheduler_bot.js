@@ -237,9 +237,8 @@ if (cmd === "start") { await setState(uid, ""); return panel(chatId); }
 if (cmd === "url") {
 let out = "";
 try {
-if (typeof Libs !== "undefined" && Libs.Webhooks && Libs.Webhooks.getUrlFor) out = "✅ TICK URL:\n" + Libs.Webhooks.getUrlFor({ command: "tick" });
-else if (typeof Libs !== "undefined" && Libs.WebhookInput && Libs.WebhookInput.getUrl) out = "✅ TICK URL:\n" + Libs.WebhookInput.getUrl();
-else out = "❌ Webhooks library nahi mili. Libs = " + (typeof Libs);
+if (typeof Webhook !== "undefined" && Webhook.getGlobalUrl) out = "✅ CRON URL (ise cron-job.org mein paste karein, har 1 min):\n\n" + Webhook.getGlobalUrl("tick");
+else out = "❌ Webhook object nahi mila (typeof = " + (typeof Webhook) + ").";
 } catch (e) { out = "⚠️ Error: " + (e && e.message); }
 return send(chatId, out);
 }

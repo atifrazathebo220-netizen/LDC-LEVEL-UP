@@ -62,9 +62,10 @@ call karwana hai. Yeh har host par 100% chalta hai.
   `tick_command.js` ka poora text paste karein → **Save**.
 - (`tick` wahi data padhta hai jo `*` banata hai — dono ek hi bot hain.)
 
-**Step 2 — `tick` ka trigger URL copy karein:**
-- `tick` command ke settings/page par **API / Webhook / "Run via URL"** jaisa link hota hai.
-  Use copy karein. (Na mile to batayein, panel ke options likh dunga.)
+**Step 2 — `tick` ka global webhook URL nikaalein:**
+- `*` command mein ek chhupa `/url` command hai. Telegram mein `/url` bhejein — bot
+  `Webhook.getGlobalUrl("tick")` se ek signed URL bana kar aapko bhej dega. Use copy karein.
+- (Ye URL permanent + signed hai; cron-job.org isi ko call karega.)
 
 **Step 3 — cron-job.org laga dein:**
 1. [cron-job.org](https://cron-job.org) par free account banayein.
