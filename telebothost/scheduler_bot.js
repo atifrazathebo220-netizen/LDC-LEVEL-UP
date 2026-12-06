@@ -254,9 +254,9 @@ const rem = scheds.splice(i, 1)[0];
 await setScheds(scheds);
 return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time), MENU);
 }
-return panel(chatId);
+return;
 }
-return panel(chatId);
+return;
 }
 const _text = (msg && msg.text) || "";
 const _uid = user && user.id;

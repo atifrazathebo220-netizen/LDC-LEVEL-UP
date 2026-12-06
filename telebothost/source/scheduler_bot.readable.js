@@ -305,10 +305,10 @@ async function onText(chatId, uid, text) {
       await setScheds(scheds);
       return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time), MENU);
     }
-    return panel(chatId);
+    return;   // koi aur /command → kuch nahi (panel sirf /start par)
   }
 
-  return panel(chatId);
+  return;     // random text → kuch nahi (panel sirf /start par)
 }
 
 // ---------- yahan se bot chalta hai ----------
