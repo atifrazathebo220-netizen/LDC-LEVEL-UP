@@ -273,9 +273,10 @@ async function onText(chatId, uid, text) {
   }
   if (text === B_CLEAR) { await setScheds([]); await setDraft(null); return send(chatId, "🧹 Saare schedules hata diye.", MENU); }
 
-  // wizard / pick steps
+  // wizard / pick steps — wizard ke andar jo bhi likhein (/ ya . bhi) woh message/data hai, command nahi.
+  // (/start phir bhi entry par pakda jaata hai, is liye phasne ka dar nahi.)
   const st = await getState(uid);
-  if (st.indexOf("w_") === 0 && text.charAt(0) !== "/") return wizText(chatId, uid, st, text);
+  if (st.indexOf("w_") === 0) return wizText(chatId, uid, st, text);
   if (st === "test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testNow(chatId, uid, parseInt(text, 10) - 1); }
   if (st === "del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delOne(chatId, parseInt(text, 10) - 1); }
 
