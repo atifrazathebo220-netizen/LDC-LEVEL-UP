@@ -21,18 +21,26 @@ const TZ_OFFSET_MIN = 300;    // Pakistan time = UTC + 5:00. Ise mat badlein.
 2. **New Command** → name **`*`** → Answer khali → Code mein `scheduler_bot.js` paste → **Save**.
 3. Telegram mein bot ko `/start` → password **`LDC-313`**.
 
-## 3. Schedule banana
+## 3. Schedule banana (simple — 4 step)
 
-Panel buttons: `➕ New Schedule` · `📋 My Schedules` · `▶️ Ticker ON` · `⏹ Stop All` · `❓ Help`
+Panel buttons: `➕ New Schedule` · `📋 My Schedules` · `🧪 Test Now` · `⏹ Stop All` · `❓ Help`
 
-**➕ New Schedule** 5 cheezein poochega:
-1. **Target chat ID** — group ya banda (group ki ID aksar `-100...` se shuru).
-2. **Pakistan time** — jaise `2:30 PM` ya `14:30`.
+**➕ New Schedule** 4 cheezein poochega:
+1. **Group ki chat ID** (aksar `-100...` se shuru).
+2. **Kitne baje** — Pakistan time, jaise `2:30 PM` ya `14:30`.
 3. **Messages** — ek ek kar ke bhejein (jitne chahein), phir **✅ Done**.
-4. **Kitne din** — number (jaise `1`, `7`) ya `regular` (roz hamesha).
-5. **Har waqt kitni dafa** — jaise `1` (ya zyada).
+4. **Kitne din** — number (jaise `1`, `7`). Har din us time par chala jayega.
 
-Ban-ne ke baad bot us time par khud bhej dega. Commands: `/new`, `/list`, `/del 2`.
+Commands: `/new`, `/list`, `/del 2`, `/test 1`.
+
+## 3b. Pehle TEST karein (bahut zaroori)
+
+Schedule ban-ne ke baad **🧪 Test Now** dabayein — bot abhi, isi waqt, woh messages group
+mein bhej kar batayega kamyab hua ya nahi:
+- **✅ Test kamyab** → matlab bot group mein add hai aur chat ID sahi hai. Ab bas time ka
+  intezar (aur `/tick` har minute — Section 4).
+- **❌ Test fail** → wajah bhi likhi aayegi. Aksar: **bot us group mein add nahi**, ya **chat ID galat**.
+  Bot ko group mein member bana dein (channel ho to admin banayein, "Post Messages" on).
 
 ## 4. ⏰ ZAROORI: har minute `/tick` chalna chahiye
 
