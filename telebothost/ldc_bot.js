@@ -1,11 +1,17 @@
-// LDC Multi API Caller - TeleBotHost. Command ka naam: *   Password: ldc
-const PASSWORD = "ldc";
+// LEGEND CHEATS - API Caller. TeleBotHost command ka naam: *   APIs upar APIS list mein daalein.
+const APIS = [
+"https://example.com/api1?number=123",
+"https://example.com/api2?number=123",
+"https://example.com/api3?number=123",
+];
+const NUMBER_KEYS = ["number"];
+const PASSWORD = "LDC-313";
 const THREADS = 10;
-const DELAY_MS = 0;
+const DELAY_MS = 10;
 const RUN_LIMIT_MS = 25000;
 const MAX_CHAINS = 2000;
 const ALIVE_MS = 20000;
-const JOB_VERSION = 3;
+const JOB_VERSION = 4;
 const PROGRESS_MS = 2500;
 const MAX_SHOW = 15;
 function esc(s) {
@@ -17,33 +23,33 @@ if (r.message_id) return r.message_id;
 if (r.result && r.result.message_id) return r.result.message_id;
 return null;
 }
-const B_ADD = "➕ Add API", B_LIST = "📋 My APIs", B_START = "🚀 Start", B_STOP = "⏹ Stop",
-B_EDIT = "✏️ Edit API", B_CLEAR = "🗑 Clear APIs", B_HELP = "❓ Help",
-B_TEST = "🧪 Test API", B_SET = "⚙️ Settings (ms)",
-B_DELAY = "⏱ Delay (ms)", B_PAR = "⚡ Parallel", B_BACK = "⬅️ Back";
+const B_NUM = "🔢 Number", B_START = "🚀 Start", B_STOP = "⏹ Stop",
+B_TEST = "🧪 Test", B_HELP = "❓ Help";
 const MENU = {
-keyboard: [[{ text: B_ADD }, { text: B_LIST }], [{ text: B_START }, { text: B_STOP }],
-[{ text: B_EDIT }, { text: B_CLEAR }], [{ text: B_TEST }, { text: B_SET }], [{ text: B_HELP }]],
+keyboard: [[{ text: B_NUM }, { text: B_START }], [{ text: B_STOP }, { text: B_TEST }], [{ text: B_HELP }]],
 resize_keyboard: true
 };
-const SET_KB = { keyboard: [[{ text: B_DELAY }, { text: B_PAR }], [{ text: B_BACK }]], resize_keyboard: true };
-const HELP = "<b>LDC Multi API Caller</b>\n\nAPI link bhejein → 🚀 Start → count likhein.\n\n" +
-"/run 100 · /list · /edit 2 &lt;link&gt; · /remove 2 · /clear · /test · /stop · /logout\n" +
-"⚙️ /delay 200 (ms) · /parallel 5 · /settings";
+const HELP = "<b>LEGEND CHEATS — API Caller</b>\n\n" +
+"1️⃣ 🔢 Number dabayein → apna number bhejein.\n" +
+"2️⃣ 🚀 Start dabayein → kitni baar (count) likhein.\n" +
+"APIs code ke andar permanent hain; number har API mein khud lag jata hai.\n\n" +
+"Commands: /num 123 · /run 100 · /test · /stop · /logout";
+const T_NUM = "🔢 Apna number bhejein (jaise 1234567890):";
 const T_COUNT = "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):";
-const T_API = "🔗 API link bhejein (har line pe ek):";
-const T_NOAPI = "📋 Abhi koi API add nahi hai. API link bhejein.";
 const T_PASS = "🔒 Password bhejein:";
-function extractUrls(text) {
-const out = [];
-String(text || "").split(/(?=https?:\/\/)/i).forEach(function (part) {
-const m = part.match(/^https?:\/\/[^\s,;|]+/i);
-if (m) out.push(m[0].replace(/[.)]+$/, ""));
+const TEMPLATES = APIS.map(function (u) { return String(u).trim(); })
+.filter(function (u) { return /^https?:\/\//i.test(u); });
+function fillNumber(tpl, num) {
+const v = encodeURIComponent(num);
+let u = tpl.replace(/\{number\}/gi, v);
+NUMBER_KEYS.forEach(function (k) {
+const key = String(k).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+u = u.replace(new RegExp("([?&]" + key + "=)[^&#]*", "gi"), function (m, p1) { return p1 + v; });
 });
-return out;
+return u;
 }
-function apiLines(apis) {
-return apis.slice(0, 40).map(function (u, i) { return "<b>" + (i + 1) + ".</b> <code>" + esc(u) + "</code>"; }).join("\n");
+function builtApis(num) {
+return TEMPLATES.map(function (t) { return fillNumber(t, num); });
 }
 async function send(chatId, text, kb) {
 const p = { chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true };
@@ -57,36 +63,22 @@ try { await Api.editMessageText(p); } catch (e) { }
 return mid;
 }
 async function isAuth(uid) { return !!(await db.bot.get("auth:" + uid, false)); }
-async function getApis(chatId) { return (await db.bot.get("apis:" + chatId, [])) || []; }
-async function setApis(chatId, a) { await db.bot.set("apis:" + chatId, a); }
+async function getNum(chatId) { return (await db.bot.get("num:" + chatId, "")) || ""; }
+async function setNum(chatId, n) { await db.bot.set("num:" + chatId, n); }
 async function getState(uid) { return (await db.bot.get("state:" + uid, "")) || ""; }
 async function setState(uid, s) { await db.bot.set("state:" + uid, s); }
 async function menu(chatId) {
-const apis = await getApis(chatId);
-await send(chatId, "👋 <b>LDC Multi API Caller</b>\n\nAPIs: <b>" + apis.length +
-"</b>\n\nAPI link bhejein ya neeche button dabayein.", MENU);
-}
-async function list(chatId) {
-const apis = await getApis(chatId);
-if (!apis.length) return send(chatId, T_NOAPI, MENU);
-await send(chatId, "📋 <b>Aap ki APIs (" + apis.length + "):</b>\n" + apiLines(apis), MENU);
-}
-async function addUrls(chatId, urls) {
-const apis = await getApis(chatId);
-let added = 0;
-urls.forEach(function (u) {
-u = u.trim().replace(/[.,)]+$/, "");
-if (u && apis.indexOf(u) < 0) { apis.push(u); added++; }
-});
-await setApis(chatId, apis);
-await send(chatId, "✅ " + added + " API add ho gayi. Total: <b>" + apis.length +
-"</b>\n\nAur link bhejein, ya 🚀 Start dabayein.", MENU);
+const num = await getNum(chatId);
+await send(chatId, "👑 <b>LEGEND CHEATS</b>\n<i>Owner · Atif Raza</i>\n\n" +
+"APIs: <b>" + TEMPLATES.length + "</b> (code mein save)\n" +
+"Number: <b>" + (num ? esc(num) : "— abhi set nahi —") + "</b>\n\n" +
+"🔢 Number dabayein, phir 🚀 Start.", MENU);
 }
 function progressText(job, note) {
 const pct = job.total ? Math.floor(job.done * 100 / job.total) : 0;
 const bar = "█".repeat(Math.floor(pct / 10)) + "░".repeat(10 - Math.floor(pct / 10));
 const head = job.finished ? (job.stopped ? "⏹ <b>Ruk gaya</b>" : "✅ <b>Mukammal!</b>") : "🚀 <b>Chal raha hai...</b>";
-const lines = [head, "<code>[" + bar + "] " + pct + "%</code>",
+const lines = [head, "🔢 Number: <b>" + esc(job.num) + "</b>", "<code>[" + bar + "] " + pct + "%</code>",
 job.done + " / " + job.total + "   ✔ " + job.ok + "   ✖ " + job.err, ""];
 job.per.slice(0, MAX_SHOW).forEach(function (a, i) {
 lines.push("<b>API " + (i + 1) + ":</b> " + a.done + "/" + job.count + " ✔" + a.ok + " ✖" + a.err +
@@ -119,9 +111,14 @@ return { ok: ok, info: "HTTP " + (r.status == null ? "?" : r.status) + " " + (Da
 return { ok: false, info: "ERROR: " + String((e && e.message) || e).slice(0, 60) };
 }
 }
+function sleep(ms) {
+return typeof setTimeout === "function" ? new Promise(function (r) { setTimeout(r, ms); }) : Promise.resolve();
+}
 async function testApis(chatId) {
-const apis = (await getApis(chatId)).slice(0, 10);
-if (!apis.length) return send(chatId, T_NOAPI, MENU);
+if (!TEMPLATES.length) return send(chatId, "❌ Code mein koi API nahi hai.", MENU);
+const num = await getNum(chatId);
+if (!num) { await setState(chatId, "num"); return send(chatId, "Pehle 🔢 number bhejein, phir test chalega.\n\n" + T_NUM); }
+const apis = builtApis(num).slice(0, 10);
 for (let i = 0; i < apis.length; i++) {
 const t0 = Date.now();
 let res;
@@ -132,42 +129,23 @@ res = "Status: <b>" + r.status + "</b> ⏱ " + (Date.now() - t0) + "ms\n<pre>" +
 await send(chatId, "🧪 <b>API " + (i + 1) + "</b>\n<code>" + esc(apis[i].slice(0, 100)) + "</code>\n\n" + res, MENU);
 }
 }
-async function getCfg(chatId) {
-const c = (await db.bot.get("cfg:" + chatId, {})) || {};
-return { delay: c.delay != null ? c.delay : DELAY_MS, threads: c.threads || THREADS };
-}
-async function setCfg(chatId, key, val) {
-const c = await getCfg(chatId);
-c[key] = val;
-await db.bot.set("cfg:" + chatId, c);
-return c;
-}
-function sleep(ms) {
-return typeof setTimeout === "function" ? new Promise(function (r) { setTimeout(r, ms); }) : Promise.resolve();
-}
-async function showSettings(chatId, note) {
-const c = await getCfg(chatId);
-await send(chatId, (note ? note + "\n\n" : "") + "⚙️ <b>Settings</b>\n\n" +
-"⏱ Delay: <b>" + c.delay + " ms</b> (har call ke baad itna rukna)\n" +
-"⚡ Parallel: <b>" + c.threads + "</b> (ek saath itni calls)\n\n" +
-"Badalne ke liye neeche button dabayein.", SET_KB);
-}
 async function startJob(chatId, count) {
-const apis = await getApis(chatId);
-if (!apis.length) return send(chatId, T_NOAPI);
+if (!TEMPLATES.length) return send(chatId, "❌ Code mein koi API nahi hai.", MENU);
+const num = await getNum(chatId);
+if (!num) { await setState(chatId, "num_then_start:" + count); return send(chatId, "Pehle 🔢 number bhejein:\n\n" + T_NUM); }
+const apis = builtApis(num);
 const old = await db.bot.get("job:" + chatId, null);
 if (old && !old.finished && old.busyUntil && old.busyUntil > Date.now()) {
 return send(chatId, "⏳ Ek kaam pehle se chal raha hai. ⏹ Stop dabayein ya intezar karein.");
 }
 const job = {
-count: count, total: apis.length * count, next: 0, done: 0, ok: 0, err: 0,
+num: num, count: count, total: apis.length * count, next: 0, done: 0, ok: 0, err: 0,
 per: apis.map(function (u) { return { url: u, done: 0, ok: 0, err: 0, last: "" }; }),
-finished: false, stopped: false, mid: null, busyUntil: 0, v: JOB_VERSION, resumes: 0
+finished: false, stopped: false, mid: null, busyUntil: 0, v: JOB_VERSION, resumes: 0,
+threads: THREADS, delay: DELAY_MS
 };
-const cfg = await getCfg(chatId);
-job.delay = cfg.delay;
-job.threads = cfg.threads;
-job.mid = await send(chatId, "🚀 Start: " + apis.length + " API × " + count + " = <b>" + job.total + "</b> calls\n⚡ " + job.threads + " parallel · ⏱ " + job.delay + " ms delay");
+job.mid = await send(chatId, "🚀 Start: " + apis.length + " API × " + count + " = <b>" + job.total +
+"</b> calls\n🔢 Number: <b>" + esc(num) + "</b>\n⚡ " + job.threads + " parallel · ⏱ " + job.delay + " ms");
 await db.bot.set("stop:" + chatId, false);
 await runJob(chatId, job);
 }
@@ -250,22 +228,6 @@ job.mid = await send(chatId, progressText(job));
 await runJob(chatId, job);
 return true;
 }
-async function askEdit(chatId, uid) {
-const apis = await getApis(chatId);
-if (!apis.length) return send(chatId, T_NOAPI, MENU);
-await setState(uid, "edit_pick");
-await send(chatId, "✏️ <b>Kaunsi API edit karni hai?</b> Number likhein:\n\n" + apiLines(apis));
-}
-async function replaceApi(chatId, uid, index, url) {
-const apis = await getApis(chatId);
-if (!(index >= 0 && index < apis.length)) return send(chatId, "❌ Yeh number list mein nahi hai.", MENU);
-const old = apis[index];
-apis[index] = url.trim().replace(/[.,)]+$/, "");
-await setApis(chatId, apis);
-await setState(uid, "");
-await send(chatId, "✅ <b>API " + (index + 1) + " badal di gayi.</b>\n\nPurani: <code>" + esc(old) +
-"</code>\nNayi: <code>" + esc(apis[index]) + "</code>", MENU);
-}
 async function stopJob(chatId) {
 const job = await db.bot.get("job:" + chatId, null);
 if (!job || job.finished) return send(chatId, "Koi kaam nahi chal raha.");
@@ -279,6 +241,10 @@ await send(chatId, "⏹ Rok diya.", MENU);
 await send(chatId, "⏹ Rok raha hoon...");
 }
 }
+function cleanNum(text) {
+const t = String(text || "").trim();
+return /^[0-9][0-9 +\-]*$/.test(t) ? t.replace(/[ +\-]/g, "") : "";
+}
 async function onStart(chatId, uid) {
 if (!(await isAuth(uid))) {
 await setState(uid, "password");
@@ -291,7 +257,7 @@ async function onText(chatId, uid, text) {
 text = String(text || "").trim();
 if (!text) return;
 if (!(await isAuth(uid))) {
-if (text.toLowerCase() === PASSWORD.toLowerCase()) {
+if (text === PASSWORD) {
 await db.bot.set("auth:" + uid, true);
 await setState(uid, "");
 await send(chatId, "✅ Login ho gaya!");
@@ -301,35 +267,30 @@ const st = await getState(uid);
 await setState(uid, "password");
 return send(chatId, st === "password" ? "❌ Galat password. Dobara bhejein:" : T_PASS);
 }
-const action = { [B_ADD]: "add", [B_LIST]: "list", [B_START]: "start", [B_STOP]: "stop",
-[B_EDIT]: "edit", [B_CLEAR]: "clear", [B_HELP]: "help", [B_TEST]: "test",
-[B_SET]: "settings", [B_DELAY]: "set_delay", [B_PAR]: "set_par", [B_BACK]: "back" }[text];
+const action = { [B_NUM]: "num", [B_START]: "start", [B_STOP]: "stop",
+[B_TEST]: "test", [B_HELP]: "help" }[text];
 if (action !== "stop" && action !== "start" && text.indexOf("/stop") !== 0 && text.indexOf("/run") !== 0) {
 if (await autoResume(chatId)) return;
 }
 if (action) return onButton(chatId, uid, action);
 const est = await getState(uid);
-if (est === "edit_pick" && /^\d+$/.test(text)) {
-const i = parseInt(text, 10) - 1;
-const apis = await getApis(chatId);
-if (!(i >= 0 && i < apis.length)) return send(chatId, "❌ Yeh number list mein nahi hai. Sahi number likhein:");
-await setState(uid, "edit_url:" + i);
-return send(chatId, "✏️ <b>API " + (i + 1) + "</b> abhi:\n<code>" + esc(apis[i]) + "</code>\n\nAb <b>nayi link</b> bhejein:");
-}
-if (est.indexOf("edit_url:") === 0 && text.charAt(0) !== "/") {
-const m = extractUrls(text);
-if (!m.length) return send(chatId, "Yeh link nahi lag raha. http:// ya https:// wali nayi link bhejein:");
-return replaceApi(chatId, uid, parseInt(est.split(":")[1], 10), m[0]);
-}
-if ((est === "set_delay" || est === "set_par") && text.charAt(0) !== "/") {
-const num = parseInt(text, 10);
-const isDelay = est === "set_delay";
-if (!/^\d+$/.test(text) || (isDelay ? num > 60000 : (num < 1 || num > 50))) {
-return send(chatId, isDelay ? "Sirf number likhein, 0 se 60000 tak (jaise 200):" : "Sirf number likhein, 1 se 50 tak (jaise 5):");
-}
-await setCfg(chatId, isDelay ? "delay" : "threads", num);
+if ((est === "num" || est.indexOf("num_then_start:") === 0) && text.charAt(0) !== "/") {
+const n = cleanNum(text);
+if (!n) return send(chatId, "Yeh number sahi nahi lag raha. Sirf number bhejein, jaise 1234567890:");
+await setNum(chatId, n);
 await setState(uid, "");
-return showSettings(chatId, "✅ " + (isDelay ? "Delay " + num + " ms" : "Parallel " + num) + " set ho gaya.");
+if (est.indexOf("num_then_start:") === 0) {
+const c = parseInt(est.split(":")[1], 10);
+if (c >= 1) return startJob(chatId, c);
+}
+await send(chatId, "✅ Number set: <b>" + esc(n) + "</b>", MENU);
+await setState(uid, "count");
+return send(chatId, T_COUNT);
+}
+if (est === "count" && text.charAt(0) !== "/") {
+const num = parseInt(text.replace(/,/g, ""), 10);
+if (num >= 1 && /^\d[\d,]*$/.test(text)) { await setState(uid, ""); return startJob(chatId, num); }
+return send(chatId, "Sirf number likhein, jaise 100");
 }
 if (text.charAt(0) === "/") {
 const parts = text.split(/\s+/);
@@ -337,6 +298,12 @@ const cmd = parts[0].slice(1).split("@")[0].toLowerCase();
 const arg = parts[1] || "";
 await setState(uid, "");
 if (cmd === "start") return menu(chatId);
+if (cmd === "num") {
+const n = cleanNum(arg);
+if (n) { await setNum(chatId, n); return send(chatId, "✅ Number set: <b>" + esc(n) + "</b>", MENU); }
+await setState(uid, "num");
+return send(chatId, T_NUM);
+}
 if (cmd === "run") {
 const num = parseInt(arg.replace(/,/g, ""), 10);
 if (num >= 1) return startJob(chatId, num);
@@ -345,56 +312,28 @@ return send(chatId, T_COUNT);
 }
 if (cmd === "stop") return stopJob(chatId);
 if (cmd === "test") return testApis(chatId);
-if (cmd === "settings") return showSettings(chatId);
-if (cmd === "delay" || cmd === "parallel") {
-await setState(uid, cmd === "delay" ? "set_delay" : "set_par");
-if (arg) return onText(chatId, uid, arg);
-return send(chatId, cmd === "delay" ? "⏱ Delay kitne ms? (0 se 60000, jaise 200):" : "⚡ Ek saath kitni calls? (1 se 50, jaise 5):");
-}
-if (cmd === "list") return list(chatId);
-if (cmd === "clear") { await setApis(chatId, []); return send(chatId, "🗑 Saari APIs hata di gayin.", MENU); }
-if (cmd === "remove") {
-const apis = await getApis(chatId);
-const i = parseInt(arg, 10) - 1;
-if (!(i >= 0 && i < apis.length)) return send(chatId, "Aise likhein: /remove 2  (number /list se dekhein)");
-const rem = apis.splice(i, 1)[0];
-await setApis(chatId, apis);
-return send(chatId, "🗑 Hata di: <code>" + esc(rem) + "</code>");
-}
-if (cmd === "edit") {
-const i = parseInt(arg, 10) - 1;
-if (parts[2] && /^https?:\/\//i.test(parts[2])) return replaceApi(chatId, uid, i, parts[2]);
-if (i >= 0) { await setState(uid, "edit_pick"); return onText(chatId, uid, String(i + 1)); }
-return askEdit(chatId, uid);
-}
 if (cmd === "logout") { await db.bot.set("auth:" + uid, false); return send(chatId, "👋 Logout ho gaye. /start karein."); }
-if (cmd === "add") { const au = extractUrls(text); if (au.length) return addUrls(chatId, au); await setState(uid, "api"); return send(chatId, T_API); }
 return send(chatId, HELP, MENU);
 }
-const urls = extractUrls(text);
-if (urls.length) { await setState(uid, ""); return addUrls(chatId, urls); }
-const st = await getState(uid);
-if (st === "count") {
-const num = parseInt(text.replace(/,/g, ""), 10);
-if (num >= 1 && /^\d[\d,]*$/.test(text)) { await setState(uid, ""); return startJob(chatId, num); }
-return send(chatId, "Sirf number likhein, jaise 100");
+const maybe = cleanNum(text);
+if (maybe && maybe.length >= 3) {
+await setNum(chatId, maybe);
+await send(chatId, "✅ Number set: <b>" + esc(maybe) + "</b>", MENU);
+await setState(uid, "count");
+return send(chatId, T_COUNT);
 }
-if (st === "api") return send(chatId, "Yeh link nahi lag raha. http:// ya https:// wala link bhejein.");
 return send(chatId, HELP, MENU);
 }
 async function onButton(chatId, uid, data) {
 if (!(await isAuth(uid))) { await setState(uid, "password"); return send(chatId, T_PASS); }
-if (data === "add") { await setState(uid, "api"); return send(chatId, T_API); }
-if (data === "list") return list(chatId);
-if (data === "start") { await setState(uid, "count"); return send(chatId, T_COUNT); }
+if (data === "num") { await setState(uid, "num"); return send(chatId, T_NUM); }
+if (data === "start") {
+const num = await getNum(chatId);
+if (!num) { await setState(uid, "num"); return send(chatId, "Pehle 🔢 number bhejein:\n\n" + T_NUM); }
+await setState(uid, "count"); return send(chatId, T_COUNT);
+}
 if (data === "stop") return stopJob(chatId);
-if (data === "edit") return askEdit(chatId, uid);
 if (data === "test") return testApis(chatId);
-if (data === "settings") { await setState(uid, ""); return showSettings(chatId); }
-if (data === "set_delay") { await setState(uid, "set_delay"); return send(chatId, "⏱ Delay kitne ms? (0 se 60000, jaise 200):", SET_KB); }
-if (data === "set_par") { await setState(uid, "set_par"); return send(chatId, "⚡ Ek saath kitni calls? (1 se 50, jaise 5):", SET_KB); }
-if (data === "back") { await setState(uid, ""); return menu(chatId); }
-if (data === "clear") { await setApis(chatId, []); return send(chatId, "🗑 Saari APIs hata di gayin.", MENU); }
 return send(chatId, HELP, MENU);
 }
 const _text = (msg && msg.text) || "";
