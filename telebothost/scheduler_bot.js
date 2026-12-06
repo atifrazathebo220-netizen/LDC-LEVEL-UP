@@ -1,4 +1,4 @@
-// LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (owner+password; /tick har minute chalayein)
+// LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
 const TZ_OFFSET_MIN = 300;
 function isOwner(uid) { return OWNERS.indexOf(String(uid)) !== -1; }
