@@ -285,6 +285,15 @@ async function onText(chatId, uid, text) {
     const cmd = parts[0].slice(1).split("@")[0].toLowerCase();
     const arg = parts[1] || "";
     if (cmd === "start") { await setState(uid, ""); return panel(chatId); }
+    if (cmd === "url") {   // tick command ka webhook URL nikaalo (cron-job.org ke liye)
+      let out = "";
+      try {
+        if (typeof Libs !== "undefined" && Libs.Webhooks && Libs.Webhooks.getUrlFor) out = "✅ TICK URL:\n" + Libs.Webhooks.getUrlFor({ command: "tick" });
+        else if (typeof Libs !== "undefined" && Libs.WebhookInput && Libs.WebhookInput.getUrl) out = "✅ TICK URL:\n" + Libs.WebhookInput.getUrl();
+        else out = "❌ Webhooks library nahi mili. Libs = " + (typeof Libs);
+      } catch (e) { out = "⚠️ Error: " + (e && e.message); }
+      return send(chatId, out);
+    }
     if (cmd === "new" || cmd === "add") return wizStart(chatId, uid);
     if (cmd === "all" || cmd === "list") return showAll(chatId);
     if (cmd === "test") return testNow(chatId, uid, (parseInt(arg, 10) || 0) - 1);
