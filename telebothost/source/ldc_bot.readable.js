@@ -24,7 +24,9 @@ const APIS = [
 // Agar aap ki API mein "uid=" hai to aise likhein: ["number", "uid"]
 const NUMBER_KEYS = ["number"];
 
-const PASSWORD = "LDC-313";    // bot ka login password
+// Admins ki chat ID (hamesha access, 👑). Yeh kabhi request nahi karte.
+const ADMINS = ["7267155725", "7960731102"];
+
 const THREADS = 10;           // ek waqt mein kitni calls (zyada = tez)
 const DELAY_MS = 10;          // har call ke baad kitne ms rukna (fixed)
 // =====================================================================
@@ -34,7 +36,7 @@ const DELAY_MS = 10;          // har call ke baad kitne ms rukna (fixed)
 const RUN_LIMIT_MS = 25000;   // ek run zyada se zyada itni der (hosting ki time limit)
 const MAX_CHAINS = 2000;      // khud-ba-khud aage chalne ki hadd (takreeban 14 ghante)
 const ALIVE_MS = 20000;       // itni der progress na aaye to kaam ko "ruka" maana jata hai
-const JOB_VERSION = 4;
+const JOB_VERSION = 5;
 const PROGRESS_MS = 2500;     // kitni der baad % update ho
 const MAX_SHOW = 15;          // progress mein kitni APIs dikhani hain
 
@@ -50,23 +52,29 @@ function msgId(r) {
 }
 
 const B_NUM = "🔢 Number", B_START = "🚀 Start", B_STOP = "⏹ Stop",
-      B_TEST = "🧪 Test", B_HELP = "❓ Help";
+      B_TEST = "🧪 Test", B_HELP = "❓ Help", B_ADMIN = "👑 Admin",
+      B_REQ = "🙋 Request Access",
+      B_REQS = "📥 Requests", B_ADDA = "➕ Add Access", B_LISTA = "👥 Access List", B_BACK = "⬅️ Back";
 
-// neeche wale (reply) buttons
-const MENU = {
-  keyboard: [[{ text: B_NUM }, { text: B_START }], [{ text: B_STOP }, { text: B_TEST }], [{ text: B_HELP }]],
-  resize_keyboard: true
-};
+// normal user / admin ka neeche wala menu (admin ko 👑 Admin bhi milta hai)
+function menuKb(admin) {
+  return {
+    keyboard: [[{ text: B_NUM }, { text: B_START }], [{ text: B_STOP }, { text: B_TEST }],
+               admin ? [{ text: B_HELP }, { text: B_ADMIN }] : [{ text: B_HELP }]],
+    resize_keyboard: true
+  };
+}
+const REQ_KB = { keyboard: [[{ text: B_REQ }]], resize_keyboard: true };
+const ADMIN_KB = { keyboard: [[{ text: B_REQS }, { text: B_ADDA }], [{ text: B_LISTA }], [{ text: B_BACK }]], resize_keyboard: true };
 
 const HELP = "<b>LEGEND CHEATS — API Caller</b>\n\n" +
   "1️⃣ 🔢 Number dabayein → apna number bhejein.\n" +
   "2️⃣ 🚀 Start dabayein → kitni baar (count) likhein.\n" +
   "APIs code ke andar permanent hain; number har API mein khud lag jata hai.\n\n" +
-  "Commands: /num 123 · /run 100 · /test · /stop · /logout";
+  "Commands: /num 123 · /run 100 · /test · /stop";
 
 const T_NUM = "🔢 Apna number bhejein (jaise 1234567890):";
 const T_COUNT = "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):";
-const T_PASS = "🔒 Password bhejein:";
 
 // code mein likhi saari (sahi) APIs
 const TEMPLATES = APIS.map(function (u) { return String(u).trim(); })
@@ -102,11 +110,96 @@ async function edit(chatId, mid, text) {
 }
 
 // ---------- storage ----------
-async function isAuth(uid) { return !!(await db.bot.get("auth:" + uid, false)); }
 async function getNum(chatId) { return (await db.bot.get("num:" + chatId, "")) || ""; }
 async function setNum(chatId, n) { await db.bot.set("num:" + chatId, n); }
 async function getState(uid) { return (await db.bot.get("state:" + uid, "")) || ""; }
 async function setState(uid, s) { await db.bot.set("state:" + uid, s); }
+
+// ---------- access / admin ----------
+function isAdmin(id) { return ADMINS.indexOf(String(id)) >= 0; }
+async function getAccess() { return (await db.bot.get("access", [])) || []; }
+async function setAccess(a) { await db.bot.set("access", a); }
+async function getPending() { return (await db.bot.get("pending", [])) || []; }
+async function setPending(a) { await db.bot.set("pending", a); }
+async function hasAccess(id) { return isAdmin(id) || (await getAccess()).indexOf(String(id)) >= 0; }
+
+// har user ki chat ID save kar lo (record ke liye)
+async function noteUser(chatId) {
+  const id = String(chatId);
+  const u = (await db.bot.get("users", [])) || [];
+  if (u.indexOf(id) < 0) { u.push(id); if (u.length > 1000) u.shift(); await db.bot.set("users", u); }
+}
+
+async function noAccessScreen(chatId) {
+  return send(chatId, "👑 <b>LEGEND CHEATS</b>\n<i>Owner · Atif Raza</i>\n\n" +
+    "🔒 Aap ke paas abhi access nahi hai.\nAap ki ID: <code>" + chatId + "</code>\n\n" +
+    "Neeche 🙋 <b>Request Access</b> dabayein — admin approve karega.", REQ_KB);
+}
+
+async function requestAccess(chatId) {
+  if (await hasAccess(chatId)) return menu(chatId);
+  const id = String(chatId);
+  const p = await getPending();
+  if (p.indexOf(id) < 0) {
+    p.push(id); await setPending(p);
+    for (let i = 0; i < ADMINS.length; i++) {
+      try { await Api.sendMessage({ chat_id: ADMINS[i], text: "🔔 Nayi access request\nID: " + id + "\n\n👑 Admin → 📥 Requests mein jaa kar approve karein." }); } catch (e) {}
+    }
+  }
+  return send(chatId, "📨 Request bhej di gayi.\nAdmin approve karega to aap ko access mil jayega. Baad mein /start karein.", REQ_KB);
+}
+
+async function grantAccess(chatId, rawId) {
+  const id = String(rawId).replace(/\D/g, "");
+  if (!id) return send(chatId, "Sahi chat ID bhejein (sirf number).", ADMIN_KB);
+  if (isAdmin(id)) return send(chatId, id + " pehle se admin hai.", ADMIN_KB);
+  const acc = await getAccess();
+  if (acc.indexOf(id) < 0) { acc.push(id); await setAccess(acc); }
+  const p = await getPending();
+  const np = p.filter(function (x) { return x !== id; });
+  if (np.length !== p.length) await setPending(np);
+  try { await Api.sendMessage({ chat_id: id, text: "✅ Aap ko access mil gaya! Ab bot ko /start bhejein." }); } catch (e) {}
+  return showRequests(chatId, "✅ " + id + " ko access de diya.");
+}
+
+async function revokeAccess(chatId, rawId) {
+  const id = String(rawId).replace(/\D/g, "");
+  if (!id) return send(chatId, "Sahi chat ID bhejein.", ADMIN_KB);
+  const acc = await getAccess();
+  const na = acc.filter(function (x) { return x !== id; });
+  await setAccess(na);
+  try { await Api.sendMessage({ chat_id: id, text: "⛔ Aap ka access hata diya gaya hai." }); } catch (e) {}
+  return showAccessList(chatId, "🗑 " + id + " ka access hata diya.");
+}
+
+async function adminPanel(chatId, uid) {
+  await setState(uid, "");
+  const p = await getPending();
+  const acc = await getAccess();
+  await send(chatId, "👑 <b>Admin Panel</b>\n\n📥 Pending requests: <b>" + p.length + "</b>\n" +
+    "👥 Access wale: <b>" + acc.length + "</b>\n👑 Admins: <b>" + ADMINS.length + "</b>\n\n" +
+    "Neeche button dabayein.", ADMIN_KB);
+}
+
+async function showRequests(chatId, note) {
+  const p = await getPending();
+  if (!p.length) return send(chatId, (note ? note + "\n\n" : "") + "📥 Koi request pending nahi.", ADMIN_KB);
+  const rows = p.slice(0, 25).map(function (id) { return [{ text: "✅ " + id }]; });
+  rows.push([{ text: B_BACK }]);
+  await send(chatId, (note ? note + "\n\n" : "") + "📥 <b>Pending Requests (" + p.length + "):</b>\n" +
+    "Access dene ke liye niche ✅ wala button dabayein.", { keyboard: rows, resize_keyboard: true });
+}
+
+async function showAccessList(chatId, note) {
+  const acc = await getAccess();
+  const rows = acc.slice(0, 25).map(function (id) { return [{ text: "🗑 " + id }]; });
+  rows.push([{ text: B_BACK }]);
+  const body = acc.length
+    ? "👥 <b>Access wale (" + acc.length + "):</b>\nHatane ke liye 🗑 button dabayein."
+    : "👥 Abhi kisi ko access nahi diya.";
+  await send(chatId, (note ? note + "\n\n" : "") + body + "\n\n👑 Admins (hamesha): <code>" + ADMINS.join(", ") + "</code>",
+    { keyboard: rows, resize_keyboard: true });
+}
 
 // ---------- screens ----------
 async function menu(chatId) {
@@ -114,7 +207,7 @@ async function menu(chatId) {
   await send(chatId, "👑 <b>LEGEND CHEATS</b>\n<i>Owner · Atif Raza</i>\n\n" +
     "APIs: <b>" + TEMPLATES.length + "</b> (code mein save)\n" +
     "Number: <b>" + (num ? esc(num) : "— abhi set nahi —") + "</b>\n\n" +
-    "🔢 Number dabayein, phir 🚀 Start.", MENU);
+    "🔢 Number dabayein, phir 🚀 Start.", menuKb(isAdmin(chatId)));
 }
 
 // ---------- job ----------
@@ -167,7 +260,7 @@ function sleep(ms) {
 
 // har API ko number ke saath ek dafa call karke us ka asli jawab dikhata hai
 async function testApis(chatId) {
-  if (!TEMPLATES.length) return send(chatId, "❌ Code mein koi API nahi hai.", MENU);
+  if (!TEMPLATES.length) return send(chatId, "❌ Code mein koi API nahi hai.", menuKb(isAdmin(chatId)));
   const num = await getNum(chatId);
   if (!num) { await setState(chatId, "num"); return send(chatId, "Pehle 🔢 number bhejein, phir test chalega.\n\n" + T_NUM); }
   const apis = builtApis(num).slice(0, 10);
@@ -178,12 +271,12 @@ async function testApis(chatId) {
       const r = await readResponse(await fetch(apis[i], { method: "GET", headers: BROWSER_HEADERS }));
       res = "Status: <b>" + r.status + "</b> ⏱ " + (Date.now() - t0) + "ms\n<pre>" + esc(r.body.slice(0, 700) || "(khali)") + "</pre>";
     } catch (e) { res = "❌ Error: <code>" + esc(String((e && e.message) || e).slice(0, 300)) + "</code>"; }
-    await send(chatId, "🧪 <b>API " + (i + 1) + "</b>\n<code>" + esc(apis[i].slice(0, 100)) + "</code>\n\n" + res, MENU);
+    await send(chatId, "🧪 <b>API " + (i + 1) + "</b>\n<code>" + esc(apis[i].slice(0, 100)) + "</code>\n\n" + res, menuKb(isAdmin(chatId)));
   }
 }
 
 async function startJob(chatId, count) {
-  if (!TEMPLATES.length) return send(chatId, "❌ Code mein koi API nahi hai.", MENU);
+  if (!TEMPLATES.length) return send(chatId, "❌ Code mein koi API nahi hai.", menuKb(isAdmin(chatId)));
   const num = await getNum(chatId);
   if (!num) { await setState(chatId, "num_then_start:" + count); return send(chatId, "Pehle 🔢 number bhejein:\n\n" + T_NUM); }
   const apis = builtApis(num);
@@ -299,7 +392,7 @@ async function stopJob(chatId) {
     job.finished = true; job.stopped = true; job.busyUntil = 0;
     await db.bot.set("job:" + chatId, job);
     await edit(chatId, job.mid, progressText(job));
-    await send(chatId, "⏹ Rok diya.", MENU);
+    await send(chatId, "⏹ Rok diya.", menuKb(isAdmin(chatId)));
   } else {
     await send(chatId, "⏹ Rok raha hoon...");
   }
@@ -313,28 +406,38 @@ function cleanNum(text) {
 
 // ---------- entry points ----------
 async function onStart(chatId, uid) {
-  if (!(await isAuth(uid))) {
-    await setState(uid, "password");
-    return send(chatId, T_PASS);
-  }
+  await noteUser(chatId);
   await setState(uid, "");
-  await menu(chatId);
+  if (await hasAccess(chatId)) return menu(chatId);
+  return noAccessScreen(chatId);
 }
 
 async function onText(chatId, uid, text) {
   text = String(text || "").trim();
   if (!text) return;
+  await noteUser(chatId);
+  const admin = isAdmin(chatId);
 
-  if (!(await isAuth(uid))) {
-    if (text === PASSWORD) {
-      await db.bot.set("auth:" + uid, true);
-      await setState(uid, "");
-      await send(chatId, "✅ Login ho gaya!");
-      return menu(chatId);
-    }
-    const st = await getState(uid);
-    await setState(uid, "password");
-    return send(chatId, st === "password" ? "❌ Galat password. Dobara bhejein:" : T_PASS);
+  // ---- jin ke paas access nahi: sirf request kar sakte hain ----
+  if (!(await hasAccess(chatId))) {
+    if (text === B_REQ || /^\/request(@\S+)?$/i.test(text)) return requestAccess(chatId);
+    return noAccessScreen(chatId);
+  }
+
+  // ---- admin panel (👑 Admin / ** / /admin) aur admin ke kaam ----
+  if (admin) {
+    if (text === B_ADMIN || text === "**" || /^\/admin(@\S+)?$/i.test(text)) return adminPanel(chatId, uid);
+    if (/^✅\s*\d+$/.test(text)) return grantAccess(chatId, text);
+    if (/^🗑\s*\d+$/.test(text)) return revokeAccess(chatId, text);
+    if (text === B_REQS) return showRequests(chatId);
+    if (text === B_LISTA) return showAccessList(chatId);
+    if (text === B_ADDA) { await setState(uid, "add_access"); return send(chatId, "➕ Jise access dena hai, uski chat ID bhejein:", ADMIN_KB); }
+    if (text === B_BACK) { await setState(uid, ""); return menu(chatId); }
+    const ast = await getState(uid);
+    if (ast === "add_access" && text.charAt(0) !== "/") { await setState(uid, ""); return grantAccess(chatId, text); }
+    if (/^\/grant(@\S+)?\s+\d+/i.test(text)) return grantAccess(chatId, text.replace(/\D/g, ""));
+    if (/^\/revoke(@\S+)?\s+\d+/i.test(text)) return revokeAccess(chatId, text.replace(/\D/g, ""));
+    if (/^\/requests(@\S+)?$/i.test(text)) return showRequests(chatId);
   }
 
   const action = { [B_NUM]: "num", [B_START]: "start", [B_STOP]: "stop",
@@ -357,7 +460,7 @@ async function onText(chatId, uid, text) {
       const c = parseInt(est.split(":")[1], 10);
       if (c >= 1) return startJob(chatId, c);
     }
-    await send(chatId, "✅ Number set: <b>" + esc(n) + "</b>", MENU);
+    await send(chatId, "✅ Number set: <b>" + esc(n) + "</b>", menuKb(isAdmin(chatId)));
     await setState(uid, "count");
     return send(chatId, T_COUNT);
   }
@@ -377,7 +480,7 @@ async function onText(chatId, uid, text) {
     if (cmd === "start") return menu(chatId);
     if (cmd === "num") {
       const n = cleanNum(arg);
-      if (n) { await setNum(chatId, n); return send(chatId, "✅ Number set: <b>" + esc(n) + "</b>", MENU); }
+      if (n) { await setNum(chatId, n); return send(chatId, "✅ Number set: <b>" + esc(n) + "</b>", menuKb(isAdmin(chatId))); }
       await setState(uid, "num");
       return send(chatId, T_NUM);
     }
@@ -389,24 +492,23 @@ async function onText(chatId, uid, text) {
     }
     if (cmd === "stop") return stopJob(chatId);
     if (cmd === "test") return testApis(chatId);
-    if (cmd === "logout") { await db.bot.set("auth:" + uid, false); return send(chatId, "👋 Logout ho gaye. /start karein."); }
-    return send(chatId, HELP, MENU);
+    return send(chatId, HELP, menuKb(isAdmin(chatId)));
   }
 
   // agar sirf number bhej diya (bina button ke) to use number maan lo
   const maybe = cleanNum(text);
   if (maybe && maybe.length >= 3) {
     await setNum(chatId, maybe);
-    await send(chatId, "✅ Number set: <b>" + esc(maybe) + "</b>", MENU);
+    await send(chatId, "✅ Number set: <b>" + esc(maybe) + "</b>", menuKb(isAdmin(chatId)));
     await setState(uid, "count");
     return send(chatId, T_COUNT);
   }
 
-  return send(chatId, HELP, MENU);
+  return send(chatId, HELP, menuKb(isAdmin(chatId)));
 }
 
 async function onButton(chatId, uid, data) {
-  if (!(await isAuth(uid))) { await setState(uid, "password"); return send(chatId, T_PASS); }
+  if (!(await hasAccess(chatId))) return noAccessScreen(chatId);
   if (data === "num") { await setState(uid, "num"); return send(chatId, T_NUM); }
   if (data === "start") {
     const num = await getNum(chatId);
@@ -415,7 +517,7 @@ async function onButton(chatId, uid, data) {
   }
   if (data === "stop") return stopJob(chatId);
   if (data === "test") return testApis(chatId);
-  return send(chatId, HELP, MENU);
+  return send(chatId, HELP, menuKb(isAdmin(chatId)));
 }
 
 // ---------- yahan se bot chalta hai ----------
