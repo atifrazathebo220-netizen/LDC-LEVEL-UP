@@ -8,8 +8,7 @@
 // =====================================================================
 //  ⬇⬇⬇  YAHAN APNI CHEEZEIN SET KAREIN  ⬇⬇⬇
 // =====================================================================
-const OWNER = "7267155725";   // SIRF is chat ID ko bot chalane ka access (aap ki chat ID)
-const PASSWORD = "LDC-313";   // panel on karne ka password
+const PASSWORD = "LDC-313";   // bot ka login password (jise pata ho wahi chala sake)
 const TZ_OFFSET_MIN = 300;    // Pakistan time = UTC + 5:00 (300 min). Ise mat badlein.
 // =====================================================================
 //  ⬆⬆⬆  bas itna hi. Neeche kuch chhedne ki zaroorat nahi  ⬆⬆⬆
@@ -86,7 +85,6 @@ async function getState(uid) { return (await db.bot.get("state:" + uid, "")) || 
 async function setState(uid, s) { await db.bot.set("state:" + uid, s); }
 async function getDraft() { return (await db.bot.get("draft", null)); }
 async function setDraft(d) { await db.bot.set("draft", d); }
-function isOwner(id) { return String(id) === String(OWNER); }
 
 // ---------- panel ----------
 async function panel(chatId) {
@@ -181,6 +179,7 @@ async function wizSave(chatId, uid) {
   d.id = Date.now();
   d.active = true;
   d.lastDate = "";
+  d.owner = String(chatId);
   scheds.push(d);
   await setScheds(scheds);
   await setDraft(null);
@@ -209,10 +208,12 @@ async function tick() {
         }
       }
       if (!s.regular) { s.days = (s.days || 1) - 1; if (s.days <= 0) s.active = false; }
-      try {
-        await Api.sendMessage({ chat_id: OWNER, text: "✅ Bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) +
-          " (" + (s.regular ? "regular" : s.days + " din baaqi") + ")", parse_mode: "HTML" });
-      } catch (e) {}
+      if (s.owner) {
+        try {
+          await Api.sendMessage({ chat_id: s.owner, text: "✅ Bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) +
+            " (" + (s.regular ? "regular" : s.days + " din baaqi") + ")", parse_mode: "HTML" });
+        } catch (e) {}
+      }
     }
   }
   if (changed) await setScheds(scheds);
@@ -232,7 +233,6 @@ async function selfTick() {
 
 // ---------- entry points ----------
 async function onStart(chatId, uid) {
-  if (!isOwner(chatId)) return send(chatId, "⛔ Yeh bot private hai. Aap ki ID: <code>" + chatId + "</code>");
   if (!(await db.bot.get("auth:" + uid, false))) {
     await setState(uid, "password");
     return send(chatId, "🔒 Password bhejein:");
@@ -244,7 +244,6 @@ async function onStart(chatId, uid) {
 async function onText(chatId, uid, text) {
   text = String(text || "").trim();
   if (!text) return;
-  if (!isOwner(chatId)) return send(chatId, "⛔ Yeh bot private hai. Aap ki ID: <code>" + chatId + "</code>");
 
   // login
   if (!(await db.bot.get("auth:" + uid, false))) {

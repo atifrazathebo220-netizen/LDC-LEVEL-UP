@@ -1,5 +1,4 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (owner+password; /tick har minute chalayein)
-const OWNER = "7267155725";
 const PASSWORD = "LDC-313";
 const TZ_OFFSET_MIN = 300;
 const MAX_MSGS = 20;
@@ -62,7 +61,6 @@ async function getState(uid) { return (await db.bot.get("state:" + uid, "")) || 
 async function setState(uid, s) { await db.bot.set("state:" + uid, s); }
 async function getDraft() { return (await db.bot.get("draft", null)); }
 async function setDraft(d) { await db.bot.set("draft", d); }
-function isOwner(id) { return String(id) === String(OWNER); }
 async function panel(chatId) {
 const scheds = await getScheds();
 const active = scheds.filter(function (s) { return s.active; }).length;
@@ -143,6 +141,7 @@ const scheds = await getScheds();
 d.id = Date.now();
 d.active = true;
 d.lastDate = "";
+d.owner = String(chatId);
 scheds.push(d);
 await setScheds(scheds);
 await setDraft(null);
@@ -169,10 +168,12 @@ try { await Api.sendMessage({ chat_id: s.target, text: s.msgs[j] }); } catch (e)
 }
 }
 if (!s.regular) { s.days = (s.days || 1) - 1; if (s.days <= 0) s.active = false; }
+if (s.owner) {
 try {
-await Api.sendMessage({ chat_id: OWNER, text: "✅ Bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) +
+await Api.sendMessage({ chat_id: s.owner, text: "✅ Bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) +
 " (" + (s.regular ? "regular" : s.days + " din baaqi") + ")", parse_mode: "HTML" });
 } catch (e) {}
+}
 }
 }
 if (changed) await setScheds(scheds);
@@ -188,7 +189,6 @@ try { await Bot.runAfter(60, "/tick"); return true; } catch (e) {}
 return false;
 }
 async function onStart(chatId, uid) {
-if (!isOwner(chatId)) return send(chatId, "⛔ Yeh bot private hai. Aap ki ID: <code>" + chatId + "</code>");
 if (!(await db.bot.get("auth:" + uid, false))) {
 await setState(uid, "password");
 return send(chatId, "🔒 Password bhejein:");
@@ -199,7 +199,6 @@ await panel(chatId);
 async function onText(chatId, uid, text) {
 text = String(text || "").trim();
 if (!text) return;
-if (!isOwner(chatId)) return send(chatId, "⛔ Yeh bot private hai. Aap ki ID: <code>" + chatId + "</code>");
 if (!(await db.bot.get("auth:" + uid, false))) {
 if (text === PASSWORD) {
 await db.bot.set("auth:" + uid, true);

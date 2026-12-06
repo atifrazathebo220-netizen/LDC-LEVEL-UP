@@ -8,14 +8,12 @@ File: **`scheduler_bot.js`** (readable version: `source/scheduler_bot.readable.j
 ## 1. Upar ye set karein (file ke bilkul shuru mein)
 
 ```js
-const OWNER = "7267155725";   // SIRF is chat ID ko bot chalane ka access (aap ki chat ID)
-const PASSWORD = "LDC-313";   // panel on karne ka password
+const PASSWORD = "LDC-313";   // bot ka login password (jise pata ho wahi chala sake)
 const TZ_OFFSET_MIN = 300;    // Pakistan time = UTC + 5:00. Ise mat badlein.
 ```
 
-- **`OWNER`** mein apni chat ID daalein. (Apni chat ID jaanne ke liye bot ko koi bhi message
-  bhejein — jo ID nahi hoga use "Aap ki ID: ..." dikh jati hai.)
-- Sirf OWNER hi bot chala sakta hai, aur woh bhi password ke baad.
+- Bot sirf **password** se chalta hai — jise password pata hai wahi use kar sakta hai.
+  Password badalna ho to `PASSWORD` yahan badal dein.
 
 ## 2. Lagana
 
@@ -59,7 +57,7 @@ Kuch TeleBotHost versions mein command ko "har N minute" chalane ka option hota 
 
 ## 5. Masle
 - Time par message na jaye → `/tick` har minute chal raha hai? cron-job.org ka log dekhein.
-- "⛔ private hai" → `OWNER` mein sahi chat ID daali?
+- "Galat password" → sahi password `LDC-313` bhejein.
 - Group mein na jaye → bot us group mein add hai aur bhej sakta hai? Group ID `-100...` sahi hai?
 - Error → TeleBotHost **Logs** ka screenshot bhejein.
 
