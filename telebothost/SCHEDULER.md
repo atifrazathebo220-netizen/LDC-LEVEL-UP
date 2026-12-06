@@ -48,20 +48,27 @@ Schedule ban-ne ke baad **🧪 Test** dabayein:
 - **❌ Test fail** → wajah likhi aayegi. Aksar: bot us group mein add nahi, ya chat ID galat.
   Channel ho to bot ko **admin** banayein ("Post Messages" on).
 
-## 4. ⏰ ZAROORI: har minute `/tick` chalna chahiye
+## 4. ⏰ Time par chalna (do tareeqe)
 
-Bot "exact time" tabhi pakad sakta hai jab koi use **har 1 minute** jagaye:
+Bot "exact time" tabhi pakad sakta hai jab koi use **har ~1 minute** jagaye.
 
+**Tareeqa A — khud-check (self-tick, default, koi setup nahi):**
+Schedule banate hi bot khud `Bot.run(..., run_after: 60)` se har ~60 second baad dobara
+chal kar time check karta rehta hai. Bas schedule bana dein — aur kuch nahi karna.
+(Chahein to bot ko kabhi `/start` bhej dein, isse chain refresh ho jaati hai.)
+
+**Tareeqa B — cron-job.org (100% pakka, agar A miss kare):**
+Kuch free hosts par bot thodi der baad "so" jaata hai aur self-tick ruk sakta hai. Us surat
+mein yeh laga lein:
 1. TeleBotHost par ek aur command banayein: name **`/tick`**, usmein **wahi `scheduler_bot.js`**
    code paste karein (bilkul same). Save.
 2. Us `/tick` command ke page par **API / Webhook URL** copy karein.
 3. [cron-job.org](https://cron-job.org) par free account → **Create cronjob** → woh URL paste →
    schedule **every 1 minute** (`* * * * *`) → Save.
 
-Bas. Ab har minute due message chale jayenge. (Aap ko khud `/tick` bhejne ki zaroorat nahi.)
-
-> Note: bot khud-ba-khud loop nahi chalata (is liye "ek lagaya, kayi baar aaya" wala masla
-> nahi hota). Har schedule ek din mein **sirf ek dafa** us time par bhejta hai.
+> Note: sending **idempotent** hai — har schedule ek din mein **sirf ek dafa** us time par
+> jaata hai, chahe A aur B dono chal rahe hon. Is liye "ek lagaya, 15 baar aaya" wala masla
+> nahi hota.
 
 ## 5. Masle
 - Time par message na jaye → `/tick` har minute chal raha hai? cron-job.org ka log dekhein.

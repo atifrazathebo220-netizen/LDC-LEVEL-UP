@@ -160,8 +160,9 @@ async function wizSave(chatId, uid) {
   await setScheds(scheds);
   await setDraft(null);
   await setState(uid, "");
+  await armTick(true);   // self-check abhi shuru karo
   await send(chatId, "✅ <b>Schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) +
-    "\n\n🧪 Ab <b>Test</b> dabayein taake pata chale message group mein jaa raha hai ya nahi.", MENU);
+    "\n\nBot ab khud har ~1 min check karega. 🧪 Test se abhi bhi aazma sakte hain.", MENU);
 }
 
 // ---------- Test (abhi bhej kar dikhao) ----------
@@ -180,9 +181,28 @@ async function testNow(chatId, uid, idx) {
     "Aksar wajah: bot us group/channel mein add nahi (channel mein admin banayein), ya chat ID galat hai.", MENU);
 }
 
-// ---------- worker: due messages bhejo (cron har minute /tick chalaye) ----------
+// ---------- self-tick: bot khud ko ~60s baad dobara chalata hai ----------
+async function hasActive() {
+  const s = await getScheds();
+  for (let i = 0; i < s.length; i++) if ((s[i].days || 0) > 0) return true;
+  return false;
+}
+// ek hi chain zinda rakho: agar pichhle 90s mein tick chala hai to naya mat shuru karo.
+async function armTick(force) {
+  if (!(await hasActive())) return;
+  const now = Date.now();
+  const last = (await db.bot.get("lastTick", 0)) || 0;
+  if (!force && now - last < 90000) return;   // chain pehle se zinda hai
+  await db.bot.set("lastTick", now);
+  try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {}
+}
+
+// ---------- worker: due messages bhejo (self-tick ya cron har minute /tick) ----------
 async function tick() {
+  await db.bot.set("lastTick", Date.now());
   const scheds = await getScheds();
+  // chain jaari rakho jab tak koi active schedule hai
+  if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
   if (!scheds.length) return;
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
   let changed = false;
@@ -211,6 +231,7 @@ async function tick() {
 // ---------- entry points ----------
 async function onStart(chatId, uid) {
   await setState(uid, "");
+  await armTick();       // agar chain band ho to dobara chalu kar do
   await panel(chatId);
 }
 
@@ -265,6 +286,7 @@ try {
     await onStart(chat.id, _uid);
   } else {
     await onText(chat.id, _uid, _text);
+    await armTick();   // owner ke har message par chain zinda rakho
   }
 } catch (e) {
   try {

@@ -130,8 +130,9 @@ scheds.push(d);
 await setScheds(scheds);
 await setDraft(null);
 await setState(uid, "");
+await armTick(true);
 await send(chatId, "✅ <b>Schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) +
-"\n\n🧪 Ab <b>Test</b> dabayein taake pata chale message group mein jaa raha hai ya nahi.", MENU);
+"\n\nBot ab khud har ~1 min check karega. 🧪 Test se abhi bhi aazma sakte hain.", MENU);
 }
 async function testNow(chatId, uid, idx) {
 const scheds = await getScheds();
@@ -147,8 +148,23 @@ if (r.fail === 0) return send(chatId, "✅ Test kamyab! " + r.ok + " message cha
 return send(chatId, "❌ Test fail. ✔ " + r.ok + " · ✖ " + r.fail + "\nWajah: <code>" + esc(r.lastErr) + "</code>\n\n" +
 "Aksar wajah: bot us group/channel mein add nahi (channel mein admin banayein), ya chat ID galat hai.", MENU);
 }
+async function hasActive() {
+const s = await getScheds();
+for (let i = 0; i < s.length; i++) if ((s[i].days || 0) > 0) return true;
+return false;
+}
+async function armTick(force) {
+if (!(await hasActive())) return;
+const now = Date.now();
+const last = (await db.bot.get("lastTick", 0)) || 0;
+if (!force && now - last < 90000) return;
+await db.bot.set("lastTick", now);
+try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {}
+}
 async function tick() {
+await db.bot.set("lastTick", Date.now());
 const scheds = await getScheds();
+if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
 if (!scheds.length) return;
 const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
 let changed = false;
@@ -175,6 +191,7 @@ if (changed) await setScheds(scheds);
 }
 async function onStart(chatId, uid) {
 await setState(uid, "");
+await armTick();
 await panel(chatId);
 }
 async function onText(chatId, uid, text) {
@@ -218,6 +235,7 @@ await tick();
 await onStart(chat.id, _uid);
 } else {
 await onText(chat.id, _uid, _text);
+await armTick();
 }
 } catch (e) {
 try {
