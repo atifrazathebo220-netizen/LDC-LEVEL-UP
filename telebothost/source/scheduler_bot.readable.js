@@ -86,9 +86,9 @@ async function showScheds(chatId) {
 }
 async function showApis(chatId) {
   const apis = await getApis(); const today = pkDate(pkNow());
-  let allToday = 0; for (let i = 0; i < apis.length; i++) allToday += todayLikes(apis[i], today);
+  let allToday = 0, allTotal = 0; for (let i = 0; i < apis.length; i++) { allToday += todayLikes(apis[i], today); allTotal += (apis[i].total || 0); }
   if (!apis.length) return send(chatId, "🔗 Koi API nahi. 🔗 Add API se banayein.", API_MENU);
-  const body = "🔗 <b>APIs</b> (" + apis.length + ")\n👍 <b>Aaj total likes (sab APIs): " + allToday + "</b>\n\n" +
+  const body = "🔗 <b>APIs</b> (" + apis.length + ")\n👍 <b>Aaj total likes (sab APIs): " + allToday + "</b>\n🏆 <b>All-time total likes: " + allTotal + "</b>\n\n" +
     apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n") +
     "\n\n📊 Result · ✏️ Edit API · 🗑 Delete API · 🧹 Clear APIs";
   await send(chatId, body, API_MENU);
