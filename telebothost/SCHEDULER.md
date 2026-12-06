@@ -21,11 +21,12 @@ const TZ_OFFSET_MIN = 300;                     // Pakistan time = UTC + 5:00. Ma
 2. **New Command** → name **`*`** → Answer khali → Code mein `scheduler_bot.js` paste → **Save**.
 3. Telegram mein bot ko `/start` bhejein (sirf owner ID se). Menu aa jayega.
 
-## 3. Panel (sirf 3 button)
+## 3. Panel (buttons)
 
 ```
 ➕ Add Schedule
-🧪 Test        🗑 Clear All
+📋 All Schedules   🧪 Test
+🗑 Delete One      🧹 Clear All
 ```
 
 **➕ Add Schedule** — 4 chhote step:
@@ -34,11 +35,13 @@ const TZ_OFFSET_MIN = 300;                     // Pakistan time = UTC + 5:00. Ma
 3. **Kitne baje** — Pakistan time, jaise `2:30 PM` ya `14:30`.
 4. **Kitne din** — number (jaise `1`, `7`). Har din us time par chala jayega.
 
+- **📋 All Schedules** — saare schedules number ke saath dikhata hai.
 - **🧪 Test** — abhi bhej kar dikhata hai. Ek se zyada schedule hon to poochega kaunsa;
   phir us schedule ke message us ki chat mein **ek dafa** bhej deta hai.
-- **🗑 Clear All** — saare schedules hata deta hai.
+- **🗑 Delete One** — number poochega, sirf **ek** schedule hata deta hai.
+- **🧹 Clear All** — **saare** schedules hata deta hai.
 
-Commands: `/new`, `/test [n]`, `/del n`, `/clear`.
+Commands: `/new`, `/all`, `/test [n]`, `/del n`, `/clear`.
 
 ## 3b. Pehle TEST karein (zaroori)
 
@@ -48,27 +51,32 @@ Schedule ban-ne ke baad **🧪 Test** dabayein:
 - **❌ Test fail** → wajah likhi aayegi. Aksar: bot us group mein add nahi, ya chat ID galat.
   Channel ho to bot ko **admin** banayein ("Post Messages" on).
 
-## 4. ⏰ Time par chalna (do tareeqe)
+## 4. ⏰ AUTO chalane ke liye (ZAROORI — ek dafa ka setup)
 
-Bot "exact time" tabhi pakad sakta hai jab koi use **har ~1 minute** jagaye.
+Bot akela khud ko "jaga" nahi sakta (host par `Bot.run` timer nahi chalta). Is liye ek
+chhoti alag command **`tick`** banani hai, aur use **cron-job.org** (free) se har minute
+call karwana hai. Yeh har host par 100% chalta hai.
 
-**Tareeqa A — khud-check (self-tick, default, koi setup nahi):**
-Schedule banate hi bot khud `Bot.run(..., run_after: 60)` se har ~60 second baad dobara
-chal kar time check karta rehta hai. Bas schedule bana dein — aur kuch nahi karna.
-(Chahein to bot ko kabhi `/start` bhej dein, isse chain refresh ho jaati hai.)
+**Step 1 — `tick` command banayein:**
+- TeleBotHost → **New Command** → name **`tick`** → Answer khali → Code mein
+  `tick_command.js` ka poora text paste karein → **Save**.
+- (`tick` wahi data padhta hai jo `*` banata hai — dono ek hi bot hain.)
 
-**Tareeqa B — cron-job.org (100% pakka, agar A miss kare):**
-Kuch free hosts par bot thodi der baad "so" jaata hai aur self-tick ruk sakta hai. Us surat
-mein yeh laga lein:
-1. TeleBotHost par ek aur command banayein: name **`/tick`**, usmein **wahi `scheduler_bot.js`**
-   code paste karein (bilkul same). Save.
-2. Us `/tick` command ke page par **API / Webhook URL** copy karein.
-3. [cron-job.org](https://cron-job.org) par free account → **Create cronjob** → woh URL paste →
-   schedule **every 1 minute** (`* * * * *`) → Save.
+**Step 2 — `tick` ka trigger URL copy karein:**
+- `tick` command ke settings/page par **API / Webhook / "Run via URL"** jaisa link hota hai.
+  Use copy karein. (Na mile to batayein, panel ke options likh dunga.)
+
+**Step 3 — cron-job.org laga dein:**
+1. [cron-job.org](https://cron-job.org) par free account banayein.
+2. **Create cronjob** → upar wala URL paste karein.
+3. Schedule **every 1 minute** (`* * * * *`) → **Save**.
+
+Bas. Ab har minute `tick` chalega, aur jis schedule ka time aayega woh khud bhej dega —
+aap ko kuch nahi karna. Owner ko "✅ Bheja" ka note bhi aayega.
 
 > Note: sending **idempotent** hai — har schedule ek din mein **sirf ek dafa** us time par
-> jaata hai, chahe A aur B dono chal rahe hon. Is liye "ek lagaya, 15 baar aaya" wala masla
-> nahi hota.
+> jaata hai, chahe cron ek minute mein kai baar bhi call kare. Is liye "ek lagaya, 15 baar
+> aaya" wala masla nahi hota.
 
 ## 5. Masle
 - Time par message na jaye → `/tick` har minute chal raha hai? cron-job.org ka log dekhein.

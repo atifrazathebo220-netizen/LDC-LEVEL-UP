@@ -41,9 +41,10 @@ const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1];
 const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12;
 return hh + ":" + min + " " + ap;
 }
-const B_ADD = "➕ Add Schedule", B_TEST = "🧪 Test", B_CLEAR = "🗑 Clear All",
+const B_ADD = "➕ Add Schedule", B_ALL = "📋 All Schedules", B_TEST = "🧪 Test",
+B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All",
 B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
-const MENU = { keyboard: [[{ text: B_ADD }], [{ text: B_TEST }, { text: B_CLEAR }]], resize_keyboard: true };
+const MENU = { keyboard: [[{ text: B_ADD }], [{ text: B_ALL }, { text: B_TEST }], [{ text: B_DEL }, { text: B_CLEAR }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
 const MSG_KB = { keyboard: [[{ text: B_DONE }], [{ text: B_CANCEL }]], resize_keyboard: true };
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
@@ -134,6 +135,20 @@ await armTick(true);
 await send(chatId, "✅ <b>Schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) +
 "\n\nBot ab khud har ~1 min check karega. 🧪 Test se abhi bhi aazma sakte hain.", MENU);
 }
+async function showAll(chatId) {
+const scheds = await getScheds();
+if (!scheds.length) return send(chatId, "📋 Abhi koi schedule nahi. ➕ Add Schedule se banayein.", MENU);
+const body = "📋 <b>Saare Schedules</b> (" + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n") +
+"\n\nKisi ek ko hatana ho to 🗑 Delete One dabayein.";
+return send(chatId, body, MENU);
+}
+async function delOne(chatId, idx) {
+const scheds = await getScheds();
+if (!(idx >= 0 && idx < scheds.length)) return send(chatId, "Galat number. 📋 All Schedules se number dekhein.", MENU);
+const rem = scheds.splice(idx, 1)[0];
+await setScheds(scheds);
+return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time) + "\nBaaqi schedules: " + scheds.length, MENU);
+}
 async function testNow(chatId, uid, idx) {
 const scheds = await getScheds();
 if (!scheds.length) return send(chatId, "Koi schedule nahi. Pehle ➕ Add Schedule banayein.", MENU);
@@ -200,19 +215,29 @@ if (!text) return;
 if (text === B_CANCEL) { await setDraft(null); await setState(uid, ""); return send(chatId, "✖️ Cancel.", MENU); }
 if (text === B_DONE) return wizDone(chatId, uid);
 if (text === B_ADD) return wizStart(chatId, uid);
+if (text === B_ALL) { await setState(uid, ""); return showAll(chatId); }
 if (text === B_TEST) { await setState(uid, ""); return testNow(chatId, uid, -1); }
-if (text === B_CLEAR) { await setScheds([]); await setDraft(null); return send(chatId, "🗑 Saare schedules hata diye.", MENU); }
+if (text === B_DEL) {
+const scheds = await getScheds();
+if (!scheds.length) return send(chatId, "Koi schedule nahi hai.", MENU);
+if (scheds.length === 1) return delOne(chatId, 0);
+await setState(uid, "del_pick");
+return send(chatId, "🗑 Kaunsa number hatana hai? (1 se " + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n"), MENU);
+}
+if (text === B_CLEAR) { await setScheds([]); await setDraft(null); return send(chatId, "🧹 Saare schedules hata diye.", MENU); }
 const st = await getState(uid);
 if (st.indexOf("w_") === 0 && text.charAt(0) !== "/") return wizText(chatId, uid, st, text);
 if (st === "test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testNow(chatId, uid, parseInt(text, 10) - 1); }
+if (st === "del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delOne(chatId, parseInt(text, 10) - 1); }
 if (text.charAt(0) === "/") {
 const parts = text.split(/\s+/);
 const cmd = parts[0].slice(1).split("@")[0].toLowerCase();
 const arg = parts[1] || "";
 if (cmd === "start") { await setState(uid, ""); return panel(chatId); }
 if (cmd === "new" || cmd === "add") return wizStart(chatId, uid);
+if (cmd === "all" || cmd === "list") return showAll(chatId);
 if (cmd === "test") return testNow(chatId, uid, (parseInt(arg, 10) || 0) - 1);
-if (cmd === "clear") { await setScheds([]); await setDraft(null); return send(chatId, "🗑 Saare schedules hata diye.", MENU); }
+if (cmd === "clear") { await setScheds([]); await setDraft(null); return send(chatId, "🧹 Saare schedules hata diye.", MENU); }
 if (cmd === "del") {
 const scheds = await getScheds();
 const i = parseInt(arg, 10) - 1;
