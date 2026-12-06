@@ -1,9 +1,18 @@
-# LEGEND CHEATS — Scheduler Bot (TeleBotHost, SIRF EK FILE)
+# LEGEND CHEATS — Scheduler + API Bot (TeleBotHost)
 
-Yeh bot: aap se **chat ID** (banda / bot / group / channel) + **message(s)** + **Pakistan time**
-+ **kitne din** leta hai, aur us **exact time** par woh message khud bhej deta hai.
+Do system ek saath:
+1. **MESSAGES** — chat ID + message(s) + PK time + kitne din → bot us time par message bhejta hai.
+2. **APIs** — API endpoint (URL) + PK time + kitne din → bot us time par API call karta hai,
+   response se **likes (`likesGiven`) count** nikaal kar history + total save karta hai.
 
-File: **`scheduler_bot.js`** (readable version: `source/scheduler_bot.readable.js`).
+Files: **`scheduler_bot.js`** (command `*`) aur **`tick_command.js`** (command `tick`, cron ke liye).
+Readable: `source/scheduler_bot.readable.js`.
+
+## API section (bot ke andar)
+- 🔗 **Add API** → URL + time + din (save par ek test call bhi hota hai).
+- 🔗 **APIs** → saari APIs + aaj ke total likes; ismein 📊 Result, ✏️ Edit API, 🗑 Delete API, 🧹 Clear APIs.
+- 📊 **Result** → kisi API ki poori history (kis din kitne likes), aaj ke + total likes.
+- Likes `likesGiven` field se padhe jaate hain; agar API HTTP se call ho jaaye to har run history mein jud'ta hai.
 
 ## 1. Upar ye set karein (file ke bilkul shuru mein)
 

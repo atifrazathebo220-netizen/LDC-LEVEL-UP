@@ -1,29 +1,20 @@
 // =====================================================================
-//  LEGEND CHEATS — Scheduler Bot  (TeleBotHost, SIRF EK FILE)
-//  TeleBotHost pe command ka naam:  *     (sirf ek star)
-//  Chat ID + message + Pakistan time + kitne din → bot us time par bhej dega.
-//  Exact time par chalne ke liye /tick ko har 1 minute chalayein (cron-job.org).
+//  LEGEND CHEATS — Scheduler + API Bot  (TeleBotHost, command: *)
+//  Do system ek saath:
+//   1) MESSAGES  → chat ID + message + time + din  (bot bhejta hai)
+//   2) APIs      → API endpoint + time + din        (bot call karta hai, likes count save)
+//  Auto chalane ke liye alag "tick" command + cron-job.org (har 1 min).
 // =====================================================================
 
-// Sirf ye chat IDs bot ko chala sakti hain. Baaqi kisi ko (kisi group/bande ko)
-// koi reply nahi milta — password ki zaroorat nahi.
-const OWNERS = ["7960731102", "7267155725"];
-const TZ_OFFSET_MIN = 300;    // Pakistan time = UTC + 5:00. Mat badlein.
+const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
+const TZ_OFFSET_MIN = 300;                      // Pakistan time = UTC + 5:00
+const MAX_MSGS = 30;
+const MAX_HIST = 60;                            // ek API ki itni history rakho
 
 function isOwner(uid) { return OWNERS.indexOf(String(uid)) !== -1; }
-const MAX_MSGS = 30;          // ek schedule mein zyada se zyada itne messages
-
-function esc(s) {
-  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-function msgId(r) {
-  if (!r) return null;
-  if (r.message_id) return r.message_id;
-  if (r.result && r.result.message_id) return r.result.message_id;
-  return null;
-}
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function pad(n) { return (n < 10 ? "0" : "") + n; }
-
+function msgId(r) { if (!r) return null; if (r.message_id) return r.message_id; if (r.result && r.result.message_id) return r.result.message_id; return null; }
 async function send(chatId, text, kb) {
   const p = { chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true };
   if (kb) p.reply_markup = kb;
@@ -38,278 +29,371 @@ function parseTime(s) {
   s = String(s || "").trim().toLowerCase().replace(/\./g, ":").replace(/\s+/g, " ");
   const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
   if (!m) return null;
-  let h = parseInt(m[1], 10);
-  const min = m[2] ? parseInt(m[2], 10) : 0;
-  const ap = m[3];
+  let h = parseInt(m[1], 10); const min = m[2] ? parseInt(m[2], 10) : 0; const ap = m[3];
   if (min > 59) return null;
-  if (ap) {
-    if (h < 1 || h > 12) return null;
-    if (ap === "pm" && h !== 12) h += 12;
-    if (ap === "am" && h === 12) h = 0;
-  } else if (h > 23) return null;
+  if (ap) { if (h < 1 || h > 12) return null; if (ap === "pm" && h !== 12) h += 12; if (ap === "am" && h === 12) h = 0; }
+  else if (h > 23) return null;
   return pad(h) + ":" + pad(min);
 }
-function show12(hm) {
-  const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1];
-  const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12;
-  return hh + ":" + min + " " + ap;
-}
+function show12(hm) { const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
 
-// ---------- buttons (sirf 3) ----------
-const B_ADD = "➕ Add Schedule", B_ALL = "📋 All Schedules", B_TEST = "🧪 Test",
-      B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All",
-      B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
-const MENU = { keyboard: [[{ text: B_ADD }], [{ text: B_ALL }, { text: B_TEST }], [{ text: B_DEL }, { text: B_CLEAR }]], resize_keyboard: true };
+// ---------- buttons ----------
+const B_ADD = "➕ Add Schedule", B_ADDAPI = "🔗 Add API", B_MSGS = "📋 Messages", B_APIS = "🔗 APIs", B_TEST = "🧪 Test";
+const B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
+const B_RESULT = "📊 Result", B_EDITAPI = "✏️ Edit API", B_DELAPI = "🗑 Delete API", B_CLEARAPI = "🧹 Clear APIs";
+const B_BACK = "⬅️ Back", B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
+const MENU = { keyboard: [[{ text: B_ADD }, { text: B_ADDAPI }], [{ text: B_MSGS }, { text: B_APIS }], [{ text: B_TEST }]], resize_keyboard: true };
+const MSG_MENU = { keyboard: [[{ text: B_DEL }, { text: B_CLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
+const API_MENU = { keyboard: [[{ text: B_RESULT }, { text: B_EDITAPI }], [{ text: B_DELAPI }, { text: B_CLEARAPI }], [{ text: B_BACK }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
 const MSG_KB = { keyboard: [[{ text: B_DONE }], [{ text: B_CANCEL }]], resize_keyboard: true };
 
 // ---------- storage ----------
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
 async function setScheds(a) { await db.bot.set("scheds", a); }
+async function getApis() { return (await db.bot.get("apis", [])) || []; }
+async function setApis(a) { await db.bot.set("apis", a); }
 async function getState(uid) { return (await db.bot.get("state:" + uid, "")) || ""; }
 async function setState(uid, s) { await db.bot.set("state:" + uid, s); }
 async function getDraft() { return (await db.bot.get("draft", null)); }
 async function setDraft(d) { await db.bot.set("draft", d); }
+async function getADraft() { return (await db.bot.get("adraft", null)); }
+async function setADraft(d) { await db.bot.set("adraft", d); }
 
 function schedLine(s, i) {
-  return "<b>" + (i + 1) + ".</b> → <code>" + esc(s.target) + "</code>\n" +
-    "   ⏰ " + show12(s.time) + " PK · " + s.msgs.length + " msg · " + (s.days + " din baaqi");
+  return "<b>" + (i + 1) + ".</b> → <code>" + esc(s.target) + "</code>\n   ⏰ " + show12(s.time) + " PK · " + s.msgs.length + " msg · " + s.days + " din baaqi";
+}
+function shortUrl(u) { u = String(u || ""); return u.length > 48 ? u.slice(0, 45) + "..." : u; }
+function todayLikes(api, today) { let t = 0; const h = api.history || []; for (let i = 0; i < h.length; i++) if (h[i].date === today) t += (h[i].likes || 0); return t; }
+function apiLine(api, i, today) {
+  return "<b>" + (i + 1) + ".</b> " + esc(api.name || ("API " + (i + 1))) + "\n   ⏰ " + show12(api.time) + " PK · " + api.days + " din baaqi\n   👍 Aaj: " + todayLikes(api, today) + " · Total: " + (api.total || 0) + "\n   <code>" + esc(shortUrl(api.url)) + "</code>";
 }
 
+// ---------- panels ----------
 async function panel(chatId) {
-  const scheds = await getScheds();
+  const scheds = await getScheds(); const apis = await getApis();
   let body = "👑 <b>LEGEND CHEATS</b>\n<i>Owner · Atif Raza</i>\n\n" +
     "Abhi Pakistan time: <b>" + show12(pkHM(pkNow())) + "</b>\n" +
-    "Aap ke schedules: <b>" + scheds.length + "</b>";
-  if (scheds.length) body += "\n\n" + scheds.map(schedLine).join("\n");
-  body += "\n\n➕ Add Schedule se naya banayein.";
+    "📋 Messages: <b>" + scheds.length + "</b>  ·  🔗 APIs: <b>" + apis.length + "</b>\n\n" +
+    "➕ Add Schedule — message\n🔗 Add API — endpoint\n📋 / 🔗 — list dekhein · 🧪 Test";
   await send(chatId, body, MENU);
 }
+async function showScheds(chatId) {
+  const scheds = await getScheds();
+  if (!scheds.length) return send(chatId, "📋 Koi message schedule nahi. ➕ Add Schedule se banayein.", MSG_MENU);
+  const body = "📋 <b>Messages</b> (" + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n") + "\n\n🗑 Delete One · 🧹 Clear All";
+  await send(chatId, body, MSG_MENU);
+}
+async function showApis(chatId) {
+  const apis = await getApis(); const today = pkDate(pkNow());
+  let allToday = 0; for (let i = 0; i < apis.length; i++) allToday += todayLikes(apis[i], today);
+  if (!apis.length) return send(chatId, "🔗 Koi API nahi. 🔗 Add API se banayein.", API_MENU);
+  const body = "🔗 <b>APIs</b> (" + apis.length + ")\n👍 <b>Aaj total likes (sab APIs): " + allToday + "</b>\n\n" +
+    apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n") +
+    "\n\n📊 Result · ✏️ Edit API · 🗑 Delete API · 🧹 Clear APIs";
+  await send(chatId, body, API_MENU);
+}
 
-// ---------- messages bhejna ----------
+// ---------- MESSAGE wizard ----------
+async function wizStart(chatId, uid) {
+  await setDraft({ target: "", time: "", msgs: [], days: 1 });
+  await setState(uid, "w_target");
+  await send(chatId, "➕ <b>Naya Message Schedule</b>\n\n1) <b>Chat ID</b> bhejein — banda / bot / group / channel.\n(Group aksar <code>-100...</code> se.)", WIZ_KB);
+}
+async function wizText(chatId, uid, st, text) {
+  const d = await getDraft();
+  if (!d) { await setState(uid, ""); return panel(chatId); }
+  if (st === "w_target") {
+    const id = text.replace(/\s/g, "");
+    if (!/^-?\d+$/.test(id)) return send(chatId, "Chat ID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
+    d.target = id; await setDraft(d); await setState(uid, "w_msgs");
+    return send(chatId, "2) Ab <b>message</b> bhejein (ek ek kar ke). Sab ho jaye to <b>✅ Done</b>.", MSG_KB);
+  }
+  if (st === "w_msgs") {
+    if (d.msgs.length >= MAX_MSGS) return send(chatId, "Bas, max " + MAX_MSGS + ". ✅ Done dabayein.", MSG_KB);
+    d.msgs.push(text); await setDraft(d);
+    return send(chatId, "✅ Message " + d.msgs.length + " add hua. Aur bhejein ya <b>✅ Done</b>.", MSG_KB);
+  }
+  if (st === "w_time") {
+    const hm = parseTime(text);
+    if (!hm) return send(chatId, "Time galat. Aise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+    d.time = hm; await setDraft(d); await setState(uid, "w_days");
+    return send(chatId, "4) <b>Kitne din</b>? Number, jaise <code>1</code> ya <code>7</code>.", WIZ_KB);
+  }
+  if (st === "w_days") {
+    const n = parseInt(text.trim(), 10);
+    if (!(n >= 1)) return send(chatId, "Kitne din? Number likhein:", WIZ_KB);
+    d.days = n; await setDraft(d); return wizSave(chatId, uid);
+  }
+}
+async function wizDone(chatId, uid) {
+  const st = await getState(uid);
+  if (st !== "w_msgs") return;
+  const d = await getDraft();
+  if (!d || !d.msgs.length) return send(chatId, "Kam se kam 1 message bhejein.", MSG_KB);
+  await setState(uid, "w_time");
+  return send(chatId, "3) <b>Kitne baje</b>? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+}
+async function wizSave(chatId, uid) {
+  const d = await getDraft(); const scheds = await getScheds();
+  d.id = Date.now(); d.lastDate = ""; d.owner = String(chatId);
+  scheds.push(d); await setScheds(scheds); await setDraft(null); await setState(uid, "");
+  await armTick(true);
+  await send(chatId, "✅ <b>Message schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) + "\n\n🧪 Test se abhi aazma sakte hain.", MENU);
+}
+
+// ---------- API wizard ----------
+async function apiStart(chatId, uid, editId) {
+  await setADraft({ url: "", time: "", days: 1, editId: editId || null });
+  await setState(uid, "a_url");
+  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n(https:// se shuru, jo likes deta hai.)", WIZ_KB);
+}
+async function apiText(chatId, uid, st, text) {
+  const d = await getADraft();
+  if (!d) { await setState(uid, ""); return panel(chatId); }
+  if (st === "a_url") {
+    const u = text.trim();
+    if (!/^https?:\/\//i.test(u)) return send(chatId, "URL <code>https://</code> se shuru honi chahiye. Dobara paste karein:", WIZ_KB);
+    d.url = u; await setADraft(d); await setState(uid, "a_time");
+    return send(chatId, "2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+  }
+  if (st === "a_time") {
+    const hm = parseTime(text);
+    if (!hm) return send(chatId, "Time galat. Aise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+    d.time = hm; await setADraft(d); await setState(uid, "a_days");
+    return send(chatId, "3) <b>Kitne din</b> tak? Number, jaise <code>1</code> ya <code>10</code>.", WIZ_KB);
+  }
+  if (st === "a_days") {
+    const n = parseInt(text.trim(), 10);
+    if (!(n >= 1)) return send(chatId, "Kitne din? Number likhein:", WIZ_KB);
+    d.days = n; await setADraft(d); return apiSave(chatId, uid);
+  }
+}
+async function apiSave(chatId, uid) {
+  const d = await getADraft(); const apis = await getApis();
+  let api;
+  if (d.editId) {
+    api = null; for (let i = 0; i < apis.length; i++) if (apis[i].id === d.editId) api = apis[i];
+    if (!api) { await setADraft(null); await setState(uid, ""); return send(chatId, "API nahi mili.", MENU); }
+    api.url = d.url; api.time = d.time; api.days = d.days; api.lastDate = "";
+  } else {
+    api = { id: Date.now(), url: d.url, time: d.time, days: d.days, lastDate: "", owner: String(chatId), history: [], total: 0, name: "API " + (apis.length + 1) };
+    apis.push(api);
+  }
+  await setApis(apis); await setADraft(null); await setState(uid, "");
+  await armTick(true);
+  await send(chatId, "✅ <b>API " + (d.editId ? "update" : "save") + " ho gayi!</b>\n⏰ " + show12(api.time) + " PK · " + api.days + " din\n\nAbhi ek test chala raha hoon...", MENU);
+  const r = await callApi(api.url);
+  await send(chatId, apiResultText("🧪 Test", r), MENU);
+}
+
+// ---------- API call + result text ----------
+async function callApi(url) {
+  try {
+    const res = await HTTP.get(url, { timeout: 20000 });
+    if (!res || !res.ok) return { ok: false, likes: 0, err: "HTTP " + (res ? res.status : "?"), raw: (res && res.content ? String(res.content).slice(0, 300) : "") };
+    const j = (res.isJson && res.data) ? res.data : null;
+    if (j) return { ok: j.success !== false, likes: Number(j.likesGiven) || 0, before: j.likesBefore, after: j.likesAfter, uid: j.uid, nick: j.playerNickname, raw: String(res.content || "").slice(0, 300) };
+    return { ok: true, likes: 0, raw: String(res.content || "").slice(0, 300) };
+  } catch (e) { return { ok: false, likes: 0, err: String((e && e.message) || e).slice(0, 200) }; }
+}
+function apiResultText(prefix, r) {
+  if (!r.ok && !r.likes) return prefix + " ❌ fail\nWajah: <code>" + esc(r.err || r.raw || "unknown") + "</code>";
+  let t = prefix + " ✅\n👍 Likes diye: <b>" + (r.likes || 0) + "</b>";
+  if (r.nick) t += "\n🎮 " + esc(r.nick);
+  if (r.uid) t += "\n🆔 " + esc(r.uid);
+  if (r.before != null && r.after != null) t += "\n📈 " + r.before + " → " + r.after;
+  return t;
+}
+function apiHistoryText(api) {
+  const today = pkDate(pkNow());
+  let t = "📊 <b>" + esc(api.name || "API") + "</b>\n⏰ " + show12(api.time) + " PK · " + api.days + " din baaqi\n" +
+    "👍 Aaj: <b>" + todayLikes(api, today) + "</b> · Total: <b>" + (api.total || 0) + "</b>\n<code>" + esc(shortUrl(api.url)) + "</code>\n\n<b>History:</b>\n";
+  const h = (api.history || []).slice(-12).reverse();
+  if (!h.length) { t += "(abhi koi run nahi — time aane par bharega)"; return t; }
+  for (let i = 0; i < h.length; i++) {
+    const e = h[i];
+    if (e.ok || e.likes) t += "• " + e.date + " " + show12(e.time) + " → +" + (e.likes || 0) + (e.nick ? " (" + esc(e.nick) + ")" : "") + "\n";
+    else t += "• " + e.date + " " + show12(e.time) + " → ❌ " + esc(e.err || "fail") + "\n";
+  }
+  return t;
+}
+
+// ---------- Message Test ----------
 async function sendBatch(s) {
   let ok = 0, fail = 0, lastErr = "";
   for (let j = 0; j < s.msgs.length; j++) {
     try {
       const r = await Api.sendMessage({ chat_id: s.target, text: s.msgs[j] });
-      if (r && r.ok === false) { fail++; lastErr = String(r.description || "fail").slice(0, 150); }
-      else ok++;
+      if (r && r.ok === false) { fail++; lastErr = String(r.description || "fail").slice(0, 150); } else ok++;
     } catch (e) { fail++; lastErr = String((e && e.message) || e).slice(0, 150); }
   }
   return { ok: ok, fail: fail, lastErr: lastErr };
 }
-
-// ---------- Add Schedule (chat ID → message → time → din) ----------
-async function wizStart(chatId, uid) {
-  await setDraft({ target: "", time: "", msgs: [], days: 1 });
-  await setState(uid, "w_target");
-  await send(chatId, "➕ <b>Naya Schedule</b>\n\n1) <b>Chat ID</b> bhejein — kisi banda, bot, group ya channel ki.\n" +
-    "(Group/channel ki ID aksar <code>-100...</code> se shuru hoti hai.)", WIZ_KB);
-}
-
-async function wizText(chatId, uid, st, text) {
-  const d = await getDraft();
-  if (!d) { await setState(uid, ""); return panel(chatId); }
-
-  if (st === "w_target") {
-    const id = text.replace(/\s/g, "");
-    if (!/^-?\d+$/.test(id)) return send(chatId, "Chat ID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
-    d.target = id; await setDraft(d);
-    await setState(uid, "w_msgs");
-    return send(chatId, "2) Ab <b>message</b> bhejein. Ek se zyada chahiye to ek ek kar ke bhejein.\n" +
-      "Sab ho jaye to <b>✅ Done</b> dabayein.", MSG_KB);
-  }
-
-  if (st === "w_msgs") {
-    if (d.msgs.length >= MAX_MSGS) return send(chatId, "Bas, max " + MAX_MSGS + " messages. ✅ Done dabayein.", MSG_KB);
-    d.msgs.push(text); await setDraft(d);
-    return send(chatId, "✅ Message " + d.msgs.length + " add hua. Aur bhejein, ya <b>✅ Done</b> dabayein.", MSG_KB);
-  }
-
-  if (st === "w_time") {
-    const hm = parseTime(text);
-    if (!hm) return send(chatId, "Time samajh nahi aaya. Aise bhejein: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
-    d.time = hm; await setDraft(d);
-    await setState(uid, "w_days");
-    return send(chatId, "4) <b>Kitne din</b> bhejna hai? Number likhein, jaise <code>1</code> ya <code>7</code>.", WIZ_KB);
-  }
-
-  if (st === "w_days") {
-    const n = parseInt(text.trim(), 10);
-    if (!(n >= 1)) return send(chatId, "Kitne din? Number likhein, jaise <code>1</code> ya <code>7</code>:", WIZ_KB);
-    d.days = n; await setDraft(d);
-    return wizSave(chatId, uid);
-  }
-}
-
-async function wizDone(chatId, uid) {
-  const st = await getState(uid);
-  if (st !== "w_msgs") return;
-  const d = await getDraft();
-  if (!d || !d.msgs.length) return send(chatId, "Kam se kam 1 message to bhejein.", MSG_KB);
-  await setState(uid, "w_time");
-  return send(chatId, "3) <b>Kitne baje</b> bhejna hai? (Pakistan time)\nJaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
-}
-
-async function wizSave(chatId, uid) {
-  const d = await getDraft();
-  const scheds = await getScheds();
-  d.id = Date.now();
-  d.lastDate = "";
-  d.owner = String(chatId);
-  scheds.push(d);
-  await setScheds(scheds);
-  await setDraft(null);
-  await setState(uid, "");
-  await armTick(true);   // self-check abhi shuru karo
-  await send(chatId, "✅ <b>Schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) +
-    "\n\nBot ab khud har ~1 min check karega. 🧪 Test se abhi bhi aazma sakte hain.", MENU);
-}
-
-// ---------- All Schedules (sab dikhao) ----------
-async function showAll(chatId) {
-  const scheds = await getScheds();
-  if (!scheds.length) return send(chatId, "📋 Abhi koi schedule nahi. ➕ Add Schedule se banayein.", MENU);
-  const body = "📋 <b>Saare Schedules</b> (" + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n") +
-    "\n\nKisi ek ko hatana ho to 🗑 Delete One dabayein.";
-  return send(chatId, body, MENU);
-}
-
-// ---------- ek schedule delete ----------
-async function delOne(chatId, idx) {
-  const scheds = await getScheds();
-  if (!(idx >= 0 && idx < scheds.length)) return send(chatId, "Galat number. 📋 All Schedules se number dekhein.", MENU);
-  const rem = scheds.splice(idx, 1)[0];
-  await setScheds(scheds);
-  return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time) + "\nBaaqi schedules: " + scheds.length, MENU);
-}
-
-// ---------- Test (abhi bhej kar dikhao) ----------
 async function testNow(chatId, uid, idx) {
   const scheds = await getScheds();
-  if (!scheds.length) return send(chatId, "Koi schedule nahi. Pehle ➕ Add Schedule banayein.", MENU);
+  if (!scheds.length) return send(chatId, "Koi message schedule nahi.", MENU);
   if (!(idx >= 0 && idx < scheds.length)) {
     if (scheds.length === 1) idx = 0;
-    else { await setState(uid, "test_pick"); return send(chatId, "Kaunsa test karun? Number likhein (1 se " + scheds.length + "):\n\n" + scheds.map(schedLine).join("\n\n"), MENU); }
+    else { await setState(uid, "test_pick"); return send(chatId, "Kaunsa test? Number (1 se " + scheds.length + "):\n\n" + scheds.map(schedLine).join("\n\n"), MENU); }
   }
   const s = scheds[idx];
-  await send(chatId, "🧪 Test: <code>" + esc(s.target) + "</code> ko abhi bhej raha hoon...");
+  await send(chatId, "🧪 Test: <code>" + esc(s.target) + "</code> ko bhej raha hoon...");
   const r = await sendBatch(s);
-  if (r.fail === 0) return send(chatId, "✅ Test kamyab! " + r.ok + " message chale gaye.\nMatlab bot sahi laga hai aur chat ID sahi hai. 👍", MENU);
-  return send(chatId, "❌ Test fail. ✔ " + r.ok + " · ✖ " + r.fail + "\nWajah: <code>" + esc(r.lastErr) + "</code>\n\n" +
-    "Aksar wajah: bot us group/channel mein add nahi (channel mein admin banayein), ya chat ID galat hai.", MENU);
+  if (r.fail === 0) return send(chatId, "✅ Test kamyab! " + r.ok + " message chale gaye. 👍", MENU);
+  return send(chatId, "❌ Test fail. ✔ " + r.ok + " · ✖ " + r.fail + "\nWajah: <code>" + esc(r.lastErr) + "</code>\nAksar: bot us chat mein add nahi, ya ID galat.", MENU);
 }
 
-// ---------- self-tick: bot khud ko ~60s baad dobara chalata hai ----------
+// ---------- delete / clear ----------
+async function delSched(chatId, idx) {
+  const scheds = await getScheds();
+  if (!(idx >= 0 && idx < scheds.length)) return send(chatId, "Galat number.", MSG_MENU);
+  const rem = scheds.splice(idx, 1)[0]; await setScheds(scheds);
+  return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time), MSG_MENU);
+}
+async function delApi(chatId, idx) {
+  const apis = await getApis();
+  if (!(idx >= 0 && idx < apis.length)) return send(chatId, "Galat number.", API_MENU);
+  const rem = apis.splice(idx, 1)[0]; await setApis(apis);
+  return send(chatId, "🗑 API hata di: " + esc(rem.name || "API") + " (" + show12(rem.time) + ")", API_MENU);
+}
+
+// ---------- self-tick (host par Bot.run chale to) ----------
 async function hasActive() {
-  const s = await getScheds();
-  for (let i = 0; i < s.length; i++) if ((s[i].days || 0) > 0) return true;
+  const s = await getScheds(); for (let i = 0; i < s.length; i++) if ((s[i].days || 0) > 0) return true;
+  const a = await getApis(); for (let i = 0; i < a.length; i++) if ((a[i].days || 0) > 0) return true;
   return false;
 }
-// ek hi chain zinda rakho: agar pichhle 90s mein tick chala hai to naya mat shuru karo.
 async function armTick(force) {
   if (!(await hasActive())) return;
-  const now = Date.now();
-  const last = (await db.bot.get("lastTick", 0)) || 0;
-  if (!force && now - last < 90000) return;   // chain pehle se zinda hai
+  const now = Date.now(); const last = (await db.bot.get("lastTick", 0)) || 0;
+  if (!force && now - last < 90000) return;
   await db.bot.set("lastTick", now);
   try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {}
 }
 
-// ---------- worker: due messages bhejo (self-tick ya cron har minute /tick) ----------
+// ---------- tick: messages + APIs ----------
 async function tick() {
   await db.bot.set("lastTick", Date.now());
-  const scheds = await getScheds();
-  // chain jaari rakho jab tak koi active schedule hai
   if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
-  if (!scheds.length) return;
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
-  let changed = false;
+
+  // messages
+  const scheds = await getScheds(); let ch = false;
   for (let i = 0; i < scheds.length; i++) {
     const s = scheds[i];
     if ((s.days || 0) <= 0) continue;
     if (s.time === hm && s.lastDate !== today) {
-      s.lastDate = today;              // pehle mark karo (dobaara na bheje)
-      s.days = (s.days || 1) - 1;
-      changed = true;
-      await setScheds(scheds);          // foran save, taake 2 tick ikatthe na bhejein
+      s.lastDate = today; s.days = (s.days || 1) - 1; ch = true; await setScheds(scheds);
       const r = await sendBatch(s);
-      if (s.owner) {
-        try {
-          const note = r.fail === 0
-            ? "✅ Bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) + " (" + s.days + " din baaqi)"
-            : "⚠️ <code>" + esc(s.target) + "</code> @ " + show12(hm) + " — ✔" + r.ok + " ✖" + r.fail + "\nWajah: <code>" + esc(r.lastErr) + "</code>";
-          await Api.sendMessage({ chat_id: s.owner, text: note, parse_mode: "HTML" });
-        } catch (e) {}
-      }
+      if (s.owner) { try {
+        const note = r.fail === 0 ? "✅ Msg bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) + " (" + s.days + " din baaqi)"
+          : "⚠️ Msg <code>" + esc(s.target) + "</code> — ✔" + r.ok + " ✖" + r.fail + "\n" + esc(r.lastErr);
+        await Api.sendMessage({ chat_id: s.owner, text: note, parse_mode: "HTML" });
+      } catch (e) {} }
     }
   }
-  if (changed) await setScheds(scheds);
+  if (ch) await setScheds(scheds);
+
+  // APIs
+  const apis = await getApis(); let ach = false;
+  for (let i = 0; i < apis.length; i++) {
+    const api = apis[i];
+    if ((api.days || 0) <= 0) continue;
+    if (api.time === hm && api.lastDate !== today) {
+      api.lastDate = today; api.days = (api.days || 1) - 1; ach = true; await setApis(apis);
+      const r = await callApi(api.url);
+      api.history = api.history || [];
+      api.history.push({ date: today, time: hm, ok: r.ok, likes: r.likes || 0, before: r.before, after: r.after, uid: r.uid, nick: r.nick, err: r.err });
+      if (api.history.length > MAX_HIST) api.history = api.history.slice(-MAX_HIST);
+      api.total = (api.total || 0) + (r.likes || 0);
+      await setApis(apis);
+      if (api.owner) { try {
+        await Api.sendMessage({ chat_id: api.owner, text: apiResultText("🔗 " + esc(api.name || "API") + " @ " + show12(hm) + " (" + api.days + " din baaqi)", r), parse_mode: "HTML" });
+      } catch (e) {} }
+    }
+  }
+  if (ach) await setApis(apis);
 }
 
-// ---------- entry points ----------
-async function onStart(chatId, uid) {
-  await setState(uid, "");
-  await armTick();       // agar chain band ho to dobara chalu kar do
-  await panel(chatId);
-}
+// ---------- entry handlers ----------
+async function onStart(chatId, uid) { await setState(uid, ""); await armTick(); await panel(chatId); }
 
 async function onText(chatId, uid, text) {
   text = String(text || "").trim();
   if (!text) return;
 
-  // buttons
-  if (text === B_CANCEL) { await setDraft(null); await setState(uid, ""); return send(chatId, "✖️ Cancel.", MENU); }
+  // global buttons
+  if (text === B_CANCEL) { await setDraft(null); await setADraft(null); await setState(uid, ""); return send(chatId, "✖️ Cancel.", MENU); }
+  if (text === B_BACK) { await setState(uid, ""); return panel(chatId); }
   if (text === B_DONE) return wizDone(chatId, uid);
   if (text === B_ADD) return wizStart(chatId, uid);
-  if (text === B_ALL) { await setState(uid, ""); return showAll(chatId); }
+  if (text === B_ADDAPI) return apiStart(chatId, uid, null);
+  if (text === B_MSGS) { await setState(uid, ""); return showScheds(chatId); }
+  if (text === B_APIS) { await setState(uid, ""); return showApis(chatId); }
   if (text === B_TEST) { await setState(uid, ""); return testNow(chatId, uid, -1); }
   if (text === B_DEL) {
     const scheds = await getScheds();
-    if (!scheds.length) return send(chatId, "Koi schedule nahi hai.", MENU);
-    if (scheds.length === 1) return delOne(chatId, 0);
+    if (!scheds.length) return send(chatId, "Koi message schedule nahi.", MSG_MENU);
+    if (scheds.length === 1) return delSched(chatId, 0);
     await setState(uid, "del_pick");
-    return send(chatId, "🗑 Kaunsa number hatana hai? (1 se " + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n"), MENU);
+    return send(chatId, "🗑 Kaunsa number? (1 se " + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n"), MSG_MENU);
   }
-  if (text === B_CLEAR) { await setScheds([]); await setDraft(null); return send(chatId, "🧹 Saare schedules hata diye.", MENU); }
+  if (text === B_CLEAR) { await setScheds([]); return send(chatId, "🧹 Saare message schedules hata diye.", MSG_MENU); }
+  if (text === B_RESULT) {
+    const apis = await getApis();
+    if (!apis.length) return send(chatId, "Koi API nahi.", API_MENU);
+    if (apis.length === 1) return send(chatId, apiHistoryText(apis[0]), API_MENU);
+    await setState(uid, "api_res_pick");
+    const today = pkDate(pkNow());
+    return send(chatId, "📊 Kaunsi API ka result? Number (1 se " + apis.length + "):\n\n" + apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n"), API_MENU);
+  }
+  if (text === B_EDITAPI) {
+    const apis = await getApis();
+    if (!apis.length) return send(chatId, "Koi API nahi.", API_MENU);
+    if (apis.length === 1) return apiStart(chatId, uid, apis[0].id);
+    await setState(uid, "api_edit_pick");
+    const today = pkDate(pkNow());
+    return send(chatId, "✏️ Kaunsi API edit karni? Number (1 se " + apis.length + "):\n\n" + apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n"), API_MENU);
+  }
+  if (text === B_DELAPI) {
+    const apis = await getApis();
+    if (!apis.length) return send(chatId, "Koi API nahi.", API_MENU);
+    if (apis.length === 1) return delApi(chatId, 0);
+    await setState(uid, "api_del_pick");
+    const today = pkDate(pkNow());
+    return send(chatId, "🗑 Kaunsi API hatani? Number (1 se " + apis.length + "):\n\n" + apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n"), API_MENU);
+  }
+  if (text === B_CLEARAPI) { await setApis([]); return send(chatId, "🧹 Saari APIs hata di.", API_MENU); }
 
-  // wizard / pick steps — wizard ke andar jo bhi likhein (/ ya . bhi) woh message/data hai, command nahi.
-  // (/start phir bhi entry par pakda jaata hai, is liye phasne ka dar nahi.)
+  // wizard / pick states
   const st = await getState(uid);
   if (st.indexOf("w_") === 0) return wizText(chatId, uid, st, text);
+  if (st.indexOf("a_") === 0) return apiText(chatId, uid, st, text);
   if (st === "test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testNow(chatId, uid, parseInt(text, 10) - 1); }
-  if (st === "del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delOne(chatId, parseInt(text, 10) - 1); }
+  if (st === "del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delSched(chatId, parseInt(text, 10) - 1); }
+  if (st === "api_del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delApi(chatId, parseInt(text, 10) - 1); }
+  if (st === "api_res_pick" && /^\d+$/.test(text)) { await setState(uid, ""); const apis = await getApis(); const i = parseInt(text, 10) - 1; if (!(i >= 0 && i < apis.length)) return send(chatId, "Galat number.", API_MENU); return send(chatId, apiHistoryText(apis[i]), API_MENU); }
+  if (st === "api_edit_pick" && /^\d+$/.test(text)) { const apis = await getApis(); const i = parseInt(text, 10) - 1; if (!(i >= 0 && i < apis.length)) { await setState(uid, ""); return send(chatId, "Galat number.", API_MENU); } return apiStart(chatId, uid, apis[i].id); }
 
   // commands
   if (text.charAt(0) === "/") {
     const parts = text.split(/\s+/);
     const cmd = parts[0].slice(1).split("@")[0].toLowerCase();
-    const arg = parts[1] || "";
     if (cmd === "start") { await setState(uid, ""); return panel(chatId); }
-    if (cmd === "url") {   // tick command ka global webhook URL nikaalo (cron-job.org ke liye)
+    if (cmd === "url") {
       let out = "";
       try {
-        if (typeof Webhook !== "undefined" && Webhook.getGlobalUrl) out = "✅ CRON URL (ise cron-job.org mein paste karein, har 1 min):\n\n" + Webhook.getGlobalUrl("tick");
+        if (typeof Webhook !== "undefined" && Webhook.getGlobalUrl) out = "✅ CRON URL (cron-job.org mein, har 1 min):\n\n" + Webhook.getGlobalUrl("tick");
         else out = "❌ Webhook object nahi mila (typeof = " + (typeof Webhook) + ").";
       } catch (e) { out = "⚠️ Error: " + (e && e.message); }
       return send(chatId, out);
     }
-    if (cmd === "new" || cmd === "add") return wizStart(chatId, uid);
-    if (cmd === "all" || cmd === "list") return showAll(chatId);
-    if (cmd === "test") return testNow(chatId, uid, (parseInt(arg, 10) || 0) - 1);
-    if (cmd === "clear") { await setScheds([]); await setDraft(null); return send(chatId, "🧹 Saare schedules hata diye.", MENU); }
-    if (cmd === "del") {
-      const scheds = await getScheds();
-      const i = parseInt(arg, 10) - 1;
-      if (!(i >= 0 && i < scheds.length)) return send(chatId, "Aise likhein: /del 2", MENU);
-      const rem = scheds.splice(i, 1)[0];
-      await setScheds(scheds);
-      return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time), MENU);
-    }
-    return;   // koi aur /command → kuch nahi (panel sirf /start par)
+    if (cmd === "msgs" || cmd === "list") return showScheds(chatId);
+    if (cmd === "apis") return showApis(chatId);
+    return panel(chatId);
   }
-
-  return;     // random text → kuch nahi (panel sirf /start par)
+  return;   // random text → kuch nahi (panel sirf /start par)
 }
 
 // ---------- yahan se bot chalta hai ----------
@@ -317,17 +401,15 @@ const _text = (msg && msg.text) || "";
 const _uid = user && user.id;
 try {
   if (/^\/tick(@\S+)?(\s|$)/i.test(_text)) {
-    await tick();                      // cron-job.org har minute yeh chalaye (owner ki zaroorat nahi)
+    await tick();                      // cron-job.org / tick command har minute yeh chalaye
   } else if (!isOwner(_uid)) {
-    // Owner ke siwa kisi ko bhi koi reply nahi — chup rehna.
+    // owner ke siwa kisi ko reply nahi
   } else if (/^\/start(@\S+)?(\s|$)/i.test(_text)) {
     await onStart(chat.id, _uid);
   } else {
     await onText(chat.id, _uid, _text);
-    await armTick();   // owner ke har message par chain zinda rakho
+    await armTick();
   }
 } catch (e) {
-  try {
-    if (isOwner(_uid)) await Api.sendMessage({ chat_id: chat.id, text: "⚠️ Bot error: " + String((e && (e.stack || e.message)) || e).slice(0, 900) });
-  } catch (e2) { /* ignore */ }
+  try { if (isOwner(_uid)) await Api.sendMessage({ chat_id: chat.id, text: "⚠️ Bot error: " + String((e && (e.stack || e.message)) || e).slice(0, 900) }); } catch (e2) {}
 }
