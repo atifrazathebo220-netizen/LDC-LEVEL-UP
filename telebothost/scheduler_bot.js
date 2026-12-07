@@ -1,5 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
+const VER = "LC v4";
 const TZ_OFFSET_MIN = 300;
 const MAX_MSGS = 30;
 const MAX_HIST = 60;
@@ -59,7 +60,7 @@ return "<b>" + (i + 1) + ".</b> " + esc(api.name || ("API " + (i + 1))) + "\n   
 }
 async function panel(chatId) {
 const scheds = await getScheds(); const apis = await getApis();
-let body = "👑 <b>LEGEND CHEATS</b>\n<i>Owner · Atif Raza</i>\n\n" +
+let body = "👑 <b>LEGEND CHEATS</b> <i>(" + VER + ")</i>\n<i>Owner · Atif Raza</i>\n\n" +
 "Abhi Pakistan time: <b>" + show12(pkHM(pkNow())) + "</b>\n" +
 "📋 Messages: <b>" + scheds.length + "</b>  ·  🔗 APIs: <b>" + apis.length + "</b>\n\n" +
 "➕ Add Schedule — message\n🔗 Add API — endpoint\n📋 / 🔗 — list dekhein · 🧪 Test";
@@ -165,7 +166,7 @@ apis.push(api);
 }
 await setApis(apis); await setADraft(null); await setState(uid, "");
 await armTick(true);
-await send(chatId, "✅ <b>API " + (d.editId ? "update" : "save") + " ho gayi!</b>\n⏰ " + show12(api.time) + " PK · " + api.days + " din\n\nAbhi call nahi ki — sirf save ki hai. Time par khud chalegi.\n(Abhi aazmana ho to 🔗 APIs se API chun kar 🧪 Test karein.)", MENU);
+await send(chatId, "✅ <b>API " + (d.editId ? "update" : "save") + " ho gayi!</b> <i>(" + VER + ")</i>\n⏰ " + show12(api.time) + " PK · " + api.days + " din\n\n<b>Abhi call nahi ki — sirf save ki hai.</b> Time par khud chalegi.\n(Abhi aazmana ho to 🔗 APIs se API chun kar 🧪 Test karein.)", MENU);
 }
 async function callApi(url) {
 try {
