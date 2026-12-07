@@ -86,7 +86,7 @@ const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
 async function callRes(url) {
   try {
-    const res = await HTTP.get(url, { timeout: 25000 });
+    const res = await HTTP.get(url, { timeout: 185000 });
     const raw = respRaw(res).slice(0, 1500);
     if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
