@@ -28,11 +28,11 @@ return pad(h) + ":" + pad(min);
 function show12(hm) { const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
 const B_ADD = "➕ Add Schedule", B_ADDAPI = "🔗 Add API", B_MSGS = "📋 Messages", B_APIS = "🔗 APIs", B_TEST = "🧪 Test";
 const B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
-const B_RESULT = "📊 Result", B_EDITAPI = "✏️ Edit API", B_DELAPI = "🗑 Delete API", B_CLEARAPI = "🧹 Clear APIs";
+const B_RESULT = "📊 Result", B_EDITAPI = "✏️ Edit API", B_DELAPI = "🗑 Delete API", B_CLEARAPI = "🧹 Clear APIs", B_TESTAPI = "🧪 Test API";
 const B_BACK = "⬅️ Back", B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
 const MENU = { keyboard: [[{ text: B_ADD }, { text: B_ADDAPI }], [{ text: B_MSGS }, { text: B_APIS }], [{ text: B_TEST }]], resize_keyboard: true };
 const MSG_MENU = { keyboard: [[{ text: B_DEL }, { text: B_CLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
-const API_MENU = { keyboard: [[{ text: B_RESULT }, { text: B_EDITAPI }], [{ text: B_DELAPI }, { text: B_CLEARAPI }], [{ text: B_BACK }]], resize_keyboard: true };
+const API_MENU = { keyboard: [[{ text: B_RESULT }, { text: B_TESTAPI }], [{ text: B_EDITAPI }, { text: B_DELAPI }], [{ text: B_CLEARAPI }], [{ text: B_BACK }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
 const MSG_KB = { keyboard: [[{ text: B_DONE }], [{ text: B_CANCEL }]], resize_keyboard: true };
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
@@ -161,9 +161,7 @@ apis.push(api);
 }
 await setApis(apis); await setADraft(null); await setState(uid, "");
 await armTick(true);
-await send(chatId, "✅ <b>API " + (d.editId ? "update" : "save") + " ho gayi!</b>\n⏰ " + show12(api.time) + " PK · " + api.days + " din\n\nAbhi ek test chala raha hoon...", MENU);
-const r = await callApi(api.url);
-await send(chatId, apiResultText("🧪 Test", r), MENU);
+await send(chatId, "✅ <b>API " + (d.editId ? "update" : "save") + " ho gayi!</b>\n⏰ " + show12(api.time) + " PK · " + api.days + " din\n\nAbhi call nahi ki — sirf save ki hai. Time par khud chalegi.\n(Abhi aazmana ho to 🔗 APIs se API chun kar 🧪 Test karein.)", MENU);
 }
 async function callApi(url) {
 try {
@@ -229,6 +227,14 @@ const apis = await getApis();
 if (!(idx >= 0 && idx < apis.length)) return send(chatId, "Galat number.", API_MENU);
 const rem = apis.splice(idx, 1)[0]; await setApis(apis);
 return send(chatId, "🗑 API hata di: " + esc(rem.name || "API") + " (" + show12(rem.time) + ")", API_MENU);
+}
+async function testApi(chatId, idx) {
+const apis = await getApis();
+if (!(idx >= 0 && idx < apis.length)) return send(chatId, "Galat number.", API_MENU);
+const api = apis[idx];
+await send(chatId, "🧪 " + esc(api.name || "API") + " ko abhi call kar raha hoon...");
+const r = await callApi(api.url);
+await send(chatId, apiResultText("🧪 Test — " + esc(api.name || "API"), r) + "\n\n<i>(Ye sirf test hai — history/total/din isse nahi badalte.)</i>", API_MENU);
 }
 async function hasActive() {
 const s = await getScheds(); for (let i = 0; i < s.length; i++) if ((s[i].days || 0) > 0) return true;
@@ -308,6 +314,14 @@ await setState(uid, "api_res_pick");
 const today = pkDate(pkNow());
 return send(chatId, "📊 Kaunsi API ka result? Number (1 se " + apis.length + "):\n\n" + apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n"), API_MENU);
 }
+if (text === B_TESTAPI) {
+const apis = await getApis();
+if (!apis.length) return send(chatId, "Koi API nahi.", API_MENU);
+if (apis.length === 1) return testApi(chatId, 0);
+await setState(uid, "api_test_pick");
+const today = pkDate(pkNow());
+return send(chatId, "🧪 Kaunsi API ko abhi call karun? Number (1 se " + apis.length + "):\n\n" + apis.map(function (a, i) { return apiLine(a, i, today); }).join("\n\n"), API_MENU);
+}
 if (text === B_EDITAPI) {
 const apis = await getApis();
 if (!apis.length) return send(chatId, "Koi API nahi.", API_MENU);
@@ -333,6 +347,7 @@ if (st === "del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return d
 if (st === "api_del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delApi(chatId, parseInt(text, 10) - 1); }
 if (st === "api_res_pick" && /^\d+$/.test(text)) { await setState(uid, ""); const apis = await getApis(); const i = parseInt(text, 10) - 1; if (!(i >= 0 && i < apis.length)) return send(chatId, "Galat number.", API_MENU); return send(chatId, apiHistoryText(apis[i]), API_MENU); }
 if (st === "api_edit_pick" && /^\d+$/.test(text)) { const apis = await getApis(); const i = parseInt(text, 10) - 1; if (!(i >= 0 && i < apis.length)) { await setState(uid, ""); return send(chatId, "Galat number.", API_MENU); } return apiStart(chatId, uid, apis[i].id); }
+if (st === "api_test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testApi(chatId, parseInt(text, 10) - 1); }
 if (text.charAt(0) === "/") {
 const parts = text.split(/\s+/);
 const cmd = parts[0].slice(1).split("@")[0].toLowerCase();
