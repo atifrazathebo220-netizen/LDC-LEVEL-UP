@@ -3,6 +3,8 @@
 // Ye wahi "scheds" + "orders" + apiUrl/apiKey padhta hai jo * command banata hai.
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
+const HTTP_TIMEOUT_ORDER = 170000;
+const MAX_TRIES = 3;
 const MAX_HIST = 90;
 const SERVER = "LDC";
 const ADMIN_WA = "https://wa.me/923710340218";
@@ -85,9 +87,9 @@ const BEFORE_KEYS = ["before", "likesbefore", "beforelikes"];
 const AFTER_KEYS = ["after", "likesafter", "afterlikes"];
 const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
-async function callRes(url) {
+async function callRes(url, timeout) {
   try {
-    const res = await HTTP.get(url, { timeout: HTTP_TIMEOUT });
+    const res = await HTTP.get(url, { timeout: timeout || HTTP_TIMEOUT });
     const raw = respRaw(res).slice(0, 1500);
     if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
@@ -134,7 +136,7 @@ function gotData(r) { return !!(r && (r.name || (r.given || 0) > 0 || r.before !
 function isComplete(o) { return (o.target != null && o.current != null && o.current >= o.target); }
 async function runOrder(o, today) {
   const url = await buildUrl(o.uid);
-  const r = await callRes(url);
+  const r = await callRes(url, HTTP_TIMEOUT_ORDER);
   if (!gotData(r)) return r;
   o.history = o.history || [];
   o.history.push({ date: today, given: r.given || 0, before: r.before, after: r.after, ok: r.ok, err: r.err });
@@ -175,17 +177,20 @@ async function tick() {
       o.lastDate = today; o.pending = true; o.pendingTries = 0; och = true;
     }
   }
+  const nowMs = Date.now();
   const due = [];
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
-    if (o.firstPending && (o.firstTries || 0) < 12) due.push({ o: o, first: true });
-    else if (o.pending && (o.pendingTries || 0) < 12) due.push({ o: o, first: false });
+    if (o.inFlight && (nowMs - o.inFlight) < 200000) continue;
+    if (o.firstPending && (o.firstTries || 0) < MAX_TRIES) { o.inFlight = nowMs; due.push({ o: o, first: true }); }
+    else if (o.pending && (o.pendingTries || 0) < MAX_TRIES) { o.inFlight = nowMs; due.push({ o: o, first: false }); }
   }
   if (och || due.length) await setOrders(orders);
   if (due.length) {
     await Promise.all(due.map(async function (d2) {
       const o = d2.o; const r = await runOrder(o, today);
+      o.inFlight = 0;
       if (d2.first) o.firstTries = (o.firstTries || 0) + 1; else o.pendingTries = (o.pendingTries || 0) + 1;
       if (gotData(r)) {
         o.firstPending = false; o.pending = false;
@@ -194,7 +199,7 @@ async function tick() {
         if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
       } else {
         const tries = d2.first ? o.firstTries : o.pendingTries;
-        if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test / API-Key check karein."); }
+        if (tries >= MAX_TRIES) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi aaya (API / Key / UID check karein). 🧪 Test API se dekhein."); }
       }
     }));
     const left = orders.filter(function (o) { return !o.remove; });

@@ -1,8 +1,10 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v22";
+const VER = "LC v23";
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
+const HTTP_TIMEOUT_ORDER = 170000;
+const MAX_TRIES = 3;
 const MAX_MSGS = 30;
 const MAX_HIST = 90;
 const SERVER = "LDC";
@@ -44,7 +46,7 @@ function firstFireDate(hm) { const now = pkNow(); return (hmMin(pkHM(now)) >= hm
 const B_SCHEDMENU = "📅 Schedules", B_LIKEMENU = "🎮 Free Fire Likes", B_CAPIMENU = "🔗 Casual API";
 const B_CADD = "➕ Add API", B_CLIST = "📋 All APIs", B_CRES = "📊 API Result", B_CTEST = "🧪 Test API", B_CDEL = "🗑 Delete API", B_CCLEAR = "🧹 Clear APIs";
 const B_ADD = "➕ Add Schedule", B_MSGS = "📋 All Schedules", B_TEST = "🧪 Test", B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
-const B_SENDLIKE = "📤 Send Likes", B_AUTOLIKE = "🤖 Auto Likes", B_UIDS = "🆔 My UIDs", B_SETAPI = "🔧 Set API", B_SETKEY = "🔑 Set Key", B_SHOWAPI = "📄 View API/Key", B_DELUID = "🗑 Delete", B_CLEARUID = "🧹 Clear All", B_TESTUID = "🧪 Test";
+const B_SENDLIKE = "📤 Send Likes", B_AUTOLIKE = "🤖 Auto Likes", B_UIDS = "🆔 My UIDs", B_SETAPI = "🔧 Set API", B_SETKEY = "🔑 Set Key", B_SHOWAPI = "📄 View API/Key", B_DELUID = "🗑 Delete", B_CLEARUID = "🧹 Clear All", B_TESTUID = "🧪 Test API";
 const B_BACK = "⬅️ Back", B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
 const MENU = { keyboard: [[{ text: B_SCHEDMENU }], [{ text: B_LIKEMENU }], [{ text: B_CAPIMENU }]], resize_keyboard: true };
 const CAPI_MENU = { keyboard: [[{ text: B_CADD }], [{ text: B_CLIST }, { text: B_CRES }], [{ text: B_CTEST }], [{ text: B_CDEL }, { text: B_CCLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
@@ -125,9 +127,9 @@ const BEFORE_KEYS = ["before", "likesbefore", "beforelikes"];
 const AFTER_KEYS = ["after", "likesafter", "afterlikes"];
 const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
-async function callRes(url) {
+async function callRes(url, timeout) {
   try {
-    const res = await HTTP.get(url, { timeout: HTTP_TIMEOUT });
+    const res = await HTTP.get(url, { timeout: timeout || HTTP_TIMEOUT });
     const raw = respRaw(res).slice(0, 1500);
     if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
@@ -162,7 +164,7 @@ function tplCompleted(o) {
 function isComplete(o) { return (o.target != null && o.current != null && o.current >= o.target); }
 async function runOrder(o, today) {
   const url = await buildUrl(o.uid);
-  const r = await callRes(url);
+  const r = await callRes(url, HTTP_TIMEOUT_ORDER);
   if (!gotData(r)) return r;
   o.history = o.history || [];
   o.history.push({ date: today, given: r.given || 0, before: r.before, after: r.after, ok: r.ok, err: r.err });
@@ -536,17 +538,20 @@ async function tick() {
       o.lastDate = today; o.pending = true; o.pendingTries = 0; och = true;
     }
   }
+  const nowMs = Date.now();
   const due = [];
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
-    if (o.firstPending && (o.firstTries || 0) < 12) due.push({ o: o, first: true });
-    else if (o.pending && (o.pendingTries || 0) < 12) due.push({ o: o, first: false });
+    if (o.inFlight && (nowMs - o.inFlight) < 200000) continue;
+    if (o.firstPending && (o.firstTries || 0) < MAX_TRIES) { o.inFlight = nowMs; due.push({ o: o, first: true }); }
+    else if (o.pending && (o.pendingTries || 0) < MAX_TRIES) { o.inFlight = nowMs; due.push({ o: o, first: false }); }
   }
   if (och || due.length) await setOrders(orders);
   if (due.length) {
     await Promise.all(due.map(async function (d2) {
       const o = d2.o; const r = await runOrder(o, today);
+      o.inFlight = 0;
       if (d2.first) o.firstTries = (o.firstTries || 0) + 1; else o.pendingTries = (o.pendingTries || 0) + 1;
       if (gotData(r)) {
         o.firstPending = false; o.pending = false;
@@ -555,7 +560,7 @@ async function tick() {
         if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
       } else {
         const tries = d2.first ? o.firstTries : o.pendingTries;
-        if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test / API-Key check karein."); }
+        if (tries >= MAX_TRIES) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi aaya (API / Key / UID check karein). 🧪 Test API se dekhein."); }
       }
     }));
     const left = orders.filter(function (o) { return !o.remove; });
