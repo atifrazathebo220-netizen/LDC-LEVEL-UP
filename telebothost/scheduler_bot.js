@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v16";
+const VER = "LC v17";
 const TZ_OFFSET_MIN = 300;
 const MAX_MSGS = 30;
 const MAX_HIST = 90;
@@ -219,19 +219,12 @@ d.time = hm; await setADraft(d); return orderSave(chatId, uid);
 async function orderSave(chatId, uid) {
 const d = await getADraft(); const orders = await getOrders();
 const today = pkDate(pkNow());
-const o = { id: Date.now(), uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", history: [] };
+const o = { id: Date.now(), uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", firstPending: true, history: [] };
 orders.push(o); await setADraft(null); await setState(uid, "");
 await setOrders(orders);
 await armTick(true);
-await send(chatId, "⏳ Order ban gaya. Player info + start ke liye API call kar raha hoon...");
-const r = await runOrder(o, today);
-if (isComplete(o)) o.status = "completed";
-await setOrders(orders);
-await notify(chatId, tplNewOrder(o));
-await notify(chatId, tplSent(o, r));
-if (o.status === "completed") await notify(chatId, tplCompleted(o));
-if (!r.ok && !(r.given > 0)) await send(chatId, "⚠️ Note: pehli call ka result saaf nahi aaya. 📄 View API/Key check karein, ya 🧪 Test UID karein. (Order bana rahega, roz " + show12(o.time) + " PK par chalega.)", LIKE_MENU);
-else await send(chatId, "✅ Order active. Ab roz <b>" + show12(o.time) + " PK</b> par call hoga jab tak target poora na ho.", MENU);
+try { await Bot.run({ command: "/tick", run_after: 3 }); } catch (e) {}
+await send(chatId, "✅ <b>Order ban gaya!</b>\n\n🆔 <code>" + esc(o.uid) + "</code>\n🎯 Target: <b>" + o.target + "</b>\n⏰ Daily: <b>" + show12(o.time) + " PK</b>\n\n⏳ Pehli call background me lag rahi hai. Player ka naam/region + 🆕 NEW ORDER + ✅ SENT message khud ~1 min me aa jayega. Intezaar karein.", MENU);
 }
 function orderLine(o, i) {
 const add = o.added || 0;
@@ -479,13 +472,14 @@ const orders = await getOrders(); const due = [];
 for (let i = 0; i < orders.length; i++) {
 const o = orders[i];
 if (o.status === "completed") continue;
-if (o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) { o.lastDate = today; due.push(o); }
+if (o.firstPending) { o.firstPending = false; due.push({ o: o, first: true }); continue; }
+if (o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) { o.lastDate = today; due.push({ o: o, first: false }); }
 }
 if (due.length) {
 await setOrders(orders);
-await Promise.all(due.map(async function (o) {
-const r = await runOrder(o, today);
-if (o.owner) await notify(o.owner, tplSent(o, r));
+await Promise.all(due.map(async function (d2) {
+const o = d2.o; const r = await runOrder(o, today);
+if (o.owner) { if (d2.first) await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); }
 if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
 }));
 await setOrders(orders);

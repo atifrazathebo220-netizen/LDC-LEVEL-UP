@@ -103,6 +103,9 @@ function tplSent(o, r) {
   return "✅𝗦𝗘𝗡𝗧 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬 🎁\n✅ ɴᴀᴍᴇ: " + esc(o.name || "—") + "\n🆔 ᴜɪᴅ: " + esc(o.uid) + "\n🌍 ʀᴇɢɪᴏɴ: " + esc(o.region || "—") + "\n❄️ ʙᴇғᴏʀᴇ: " + (r.before != null ? r.before : "—") + "\n🧩 ɢɪᴠᴇɴ: " + (r.given || 0) + "\n🍁 ᴀғᴛᴇʀ: " + (r.after != null ? r.after : "—") + "\n❤️‍🩹 𝐎ᴡɴᴇʀ: @LEGEND CHEATS";
 }
 function targetAdd(o) { return (o.target != null && o.startLikes != null) ? (o.target - o.startLikes) : o.target; }
+function tplNewOrder(o) {
+  return "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒 : 𝐋𝐈𝐊𝐄𝐒\n\n🆕 𝗡𝗘𝗪 𝗢𝗥𝗗𝗘𝗥 𝗖𝗥𝗘𝗔𝗧𝗘𝗗! ✅\n\n━━━━━━━━━━━━━━━━━━\n\n👤 𝗣𝗹𝗮𝘆𝗲𝗿 𝗡𝗮𝗺𝗲: \"" + esc(o.name || "—") + "\"\n\n🆔 𝗣𝗹𝗮𝘆𝗲𝗿 𝗨𝗜𝗗: \"" + esc(o.uid) + "\"\n\n🌍 𝗥𝗲𝗴𝗶𝗼𝗻: \"" + esc(o.region || "—") + "\"\n\n↩️ 𝗢𝗿𝗱𝗲𝗿 𝗦𝘁𝗮𝗿𝘁𝗲𝗱 𝗙𝗿𝗼𝗺: \"" + (o.startLikes != null ? o.startLikes : "—") + " Likes\"\n\n🎯 𝗢𝗿𝗱𝗲𝗿 𝗧𝗮𝗿𝗴𝗲𝘁: \"" + o.target + "\"\n\n🏆 𝗧𝗮𝗿𝗴𝗲𝘁 𝗟𝗶𝗸𝗲𝘀: \"" + targetAdd(o) + "\"\n\n📌 𝗦𝘁𝗮𝘁𝘂𝘀: \"New Order Created ✅\"\n\n━━━━━━━━━━━━━━━━━━\n\n⚙️ 𝗦𝗲𝗿𝘃𝗲𝗿: \"" + SERVER + "\"\n\n📞 𝗔𝗱𝗺𝗶𝗻 𝗖𝗼𝗻𝘁𝗮𝗰𝘁:\n\n👉🏻 " + ADMIN_WA;
+}
 function tplCompleted(o) {
   const add = o.added || 0;
   const extra = (o.current != null && o.target != null && o.current > o.target) ? (o.current - o.target) : 0;
@@ -160,18 +163,19 @@ async function tick() {
   }
   if (ch) await setScheds(scheds);
 
-  // orders: same time waale sab ek SAATH (parallel)
+  // orders: pehli call firstPending par, phir same time waale sab ek SAATH (parallel)
   const orders = await getOrders(); const due = [];
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
-    if (o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) { o.lastDate = today; due.push(o); }
+    if (o.firstPending) { o.firstPending = false; due.push({ o: o, first: true }); continue; }
+    if (o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) { o.lastDate = today; due.push({ o: o, first: false }); }
   }
   if (due.length) {
     await setOrders(orders); // reserve
-    await Promise.all(due.map(async function (o) {
-      const r = await runOrder(o, today);
-      if (o.owner) await notify(o.owner, tplSent(o, r));
+    await Promise.all(due.map(async function (d2) {
+      const o = d2.o; const r = await runOrder(o, today);
+      if (o.owner) { if (d2.first) await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); }
       if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
     }));
     await setOrders(orders); // save
