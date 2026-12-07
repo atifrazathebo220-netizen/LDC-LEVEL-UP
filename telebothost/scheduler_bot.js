@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v7";
+const VER = "LC v8";
 const API_URLS = [
 "", "", "", "", "", "", "", "", "", "",
 "", "", "", "", "", "", "", "", "", "",
@@ -38,13 +38,13 @@ return pad(h) + ":" + pad(min);
 function show12(hm) { const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
 function hmMin(hm) { const p = String(hm || "0:0").split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
 function firstFireDate(hm) { const now = pkNow(); return (hmMin(pkHM(now)) >= hmMin(hm)) ? pkDate(now) : ""; }
-const B_ADD = "➕ Add Schedule", B_ADDAPI = "🔗 Add API", B_MSGS = "📋 Messages", B_APIS = "🔗 APIs", B_TEST = "🧪 Test";
-const B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
-const B_RESULT = "📊 Result", B_EDITAPI = "✏️ Edit API", B_DELAPI = "🗑 Delete API", B_CLEARAPI = "🧹 Clear APIs", B_TESTAPI = "🧪 Test API";
+const B_SCHEDMENU = "📅 Schedules", B_APIMENU = "🔗 API System";
+const B_ADD = "➕ Add Schedule", B_MSGS = "📋 All Schedules", B_TEST = "🧪 Test", B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
+const B_USEAPI = "🔗 Use API", B_APIS = "📋 All APIs", B_RESULT = "📊 Result", B_TESTAPI = "🧪 Test API", B_EDITAPI = "✏️ Edit API", B_DELAPI = "🗑 Delete API", B_CLEARAPI = "🧹 Clear APIs";
 const B_BACK = "⬅️ Back", B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
-const MENU = { keyboard: [[{ text: B_ADD }, { text: B_ADDAPI }], [{ text: B_MSGS }, { text: B_APIS }], [{ text: B_TEST }]], resize_keyboard: true };
-const MSG_MENU = { keyboard: [[{ text: B_DEL }, { text: B_CLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
-const API_MENU = { keyboard: [[{ text: B_RESULT }, { text: B_TESTAPI }], [{ text: B_EDITAPI }, { text: B_DELAPI }], [{ text: B_CLEARAPI }], [{ text: B_BACK }]], resize_keyboard: true };
+const MENU = { keyboard: [[{ text: B_SCHEDMENU }], [{ text: B_APIMENU }]], resize_keyboard: true };
+const SCHED_MENU = { keyboard: [[{ text: B_ADD }], [{ text: B_MSGS }, { text: B_TEST }], [{ text: B_DEL }, { text: B_CLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
+const API_MENU = { keyboard: [[{ text: B_USEAPI }], [{ text: B_APIS }, { text: B_RESULT }], [{ text: B_TESTAPI }, { text: B_EDITAPI }], [{ text: B_DELAPI }, { text: B_CLEARAPI }], [{ text: B_BACK }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
 const MSG_KB = { keyboard: [[{ text: B_DONE }], [{ text: B_CANCEL }]], resize_keyboard: true };
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
@@ -70,16 +70,24 @@ return "<b>" + (i + 1) + ".</b> " + esc(api.name || ("API " + (i + 1))) + "\n   
 async function panel(chatId) {
 const scheds = await getScheds(); const apis = await getApis();
 let body = "👑 <b>LEGEND CHEATS</b> <i>(" + VER + ")</i>\n<i>Owner · Atif Raza</i>\n\n" +
-"Abhi Pakistan time: <b>" + show12(pkHM(pkNow())) + "</b>\n" +
-"📋 Messages: <b>" + scheds.length + "</b>  ·  🔗 APIs: <b>" + apis.length + "</b>\n\n" +
-"➕ Add Schedule — message\n🔗 Add API — endpoint\n📋 / 🔗 — list dekhein · 🧪 Test";
+"Abhi Pakistan time: <b>" + show12(pkHM(pkNow())) + "</b>\n\n" +
+"📅 Messages: <b>" + scheds.length + "</b>  ·  🔗 APIs: <b>" + apis.length + "</b>\n\n" +
+"Kya kholna hai?";
 await send(chatId, body, MENU);
+}
+async function schedMenu(chatId) {
+const scheds = await getScheds();
+await send(chatId, "📅 <b>Schedules (Messages)</b>\n\nKul: <b>" + scheds.length + "</b>\n\n➕ Add Schedule · 📋 All Schedules · 🧪 Test · 🗑 Delete One · 🧹 Clear All", SCHED_MENU);
+}
+async function apiMenu(chatId) {
+const apis = await getApis();
+await send(chatId, "🔗 <b>API System</b>\n\nKul APIs: <b>" + apis.length + "</b>\n\n🔗 Use API · 📋 All APIs · 📊 Result · 🧪 Test API · ✏️ Edit · 🗑 Delete · 🧹 Clear", API_MENU);
 }
 async function showScheds(chatId) {
 const scheds = await getScheds();
-if (!scheds.length) return send(chatId, "📋 Koi message schedule nahi. ➕ Add Schedule se banayein.", MSG_MENU);
+if (!scheds.length) return send(chatId, "📋 Koi message schedule nahi. ➕ Add Schedule se banayein.", SCHED_MENU);
 const body = "📋 <b>Messages</b> (" + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n") + "\n\n🗑 Delete One · 🧹 Clear All";
-await send(chatId, body, MSG_MENU);
+await send(chatId, body, SCHED_MENU);
 }
 async function showApis(chatId) {
 const apis = await getApis(); const today = pkDate(pkNow());
@@ -148,19 +156,12 @@ u = u.replace(/\s+/g, "");
 if (!/^https?:\/\//i.test(u)) u = "https://" + u;
 return u;
 }
-function slotsListText() {
-const fs = filledSlots();
-if (!fs.length) return "";
-let t = "";
-for (let k = 0; k < fs.length; k++) t += "• <b>" + (fs[k] + 1) + "</b> — API " + (fs[k] + 1) + "\n";
-return t;
-}
 async function apiStart(chatId, uid, editId) {
 const fs = filledSlots();
-if (!fs.length) return send(chatId, "⚠️ Abhi code me koi API URL nahi daali.\n\nTeleBotHost → <code>*</code> command → <b>API_URLS</b> list me kisi slot ki \"\" ki jagah apni URL daalein → Save. Phir yahan 🔗 Add API karein.", API_MENU);
+if (!fs.length) return send(chatId, "⚠️ Abhi code me koi API URL nahi daali.\n\nTeleBotHost → <code>*</code> command → <b>API_URLS</b> list me kisi slot ki \"\" ki jagah apni URL daalein → Save. Phir yahan 🔗 Use API karein.", API_MENU);
 await setADraft({ slot: -1, url: "", time: "", days: 1, editId: editId || null });
 await setState(uid, "a_slot");
-await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>Kaunsa API slot?</b> Number bhejein:\n\n" + slotsListText() + "\n(Ye wahi number hai jo aapne code ki API_URLS list me bhara. URL yahan type nahi karni — wo code me hai, Telegram ko pata nahi chalega.)", WIZ_KB);
+await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Use API</b>") + "\n\n1) <b>Kaunsi API?</b> Sirf <b>number</b> bhejein — jo aapne code ki API_URLS list me daala (jaise <code>1</code>, <code>2</code>, <code>3</code>...).\n\n(URL yahan nahi aati — wo code me hai, Telegram ko pata nahi chalta.)", WIZ_KB);
 }
 async function apiText(chatId, uid, st, text) {
 const d = await getADraft();
@@ -168,7 +169,7 @@ if (!d) { await setState(uid, ""); return panel(chatId); }
 if (st === "a_slot") {
 const n = parseInt(String(text).trim(), 10);
 const idx = n - 1;
-if (!(idx >= 0 && idx < API_URLS.length) || !slotUrl(idx)) return send(chatId, "Us number par koi API URL nahi. In me se number bhejein:\n\n" + slotsListText(), WIZ_KB);
+if (!(idx >= 0 && idx < API_URLS.length) || !slotUrl(idx)) return send(chatId, "Us number (" + (n || "?") + ") par code me koi API URL nahi mili. Jo number aapne API_URLS me bhara wahi bhejein (1-" + API_URLS.length + "):", WIZ_KB);
 d.slot = idx; d.url = slotUrl(idx); await setADraft(d); await setState(uid, "a_time");
 return send(chatId, "✅ Slot <b>" + n + "</b> (API " + n + ") chun liya.\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
 }
@@ -255,9 +256,9 @@ return send(chatId, "❌ Test fail. ✔ " + r.ok + " · ✖ " + r.fail + "\nWaja
 }
 async function delSched(chatId, idx) {
 const scheds = await getScheds();
-if (!(idx >= 0 && idx < scheds.length)) return send(chatId, "Galat number.", MSG_MENU);
+if (!(idx >= 0 && idx < scheds.length)) return send(chatId, "Galat number.", SCHED_MENU);
 const rem = scheds.splice(idx, 1)[0]; await setScheds(scheds);
-return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time), MSG_MENU);
+return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + show12(rem.time), SCHED_MENU);
 }
 async function delApi(chatId, idx) {
 const apis = await getApis();
@@ -329,20 +330,22 @@ text = String(text || "").trim();
 if (!text) return;
 if (text === B_CANCEL) { await setDraft(null); await setADraft(null); await setState(uid, ""); return send(chatId, "✖️ Cancel.", MENU); }
 if (text === B_BACK) { await setState(uid, ""); return panel(chatId); }
+if (text === B_SCHEDMENU) { await setState(uid, ""); return schedMenu(chatId); }
+if (text === B_APIMENU) { await setState(uid, ""); return apiMenu(chatId); }
 if (text === B_DONE) return wizDone(chatId, uid);
 if (text === B_ADD) return wizStart(chatId, uid);
-if (text === B_ADDAPI) return apiStart(chatId, uid, null);
+if (text === B_USEAPI) return apiStart(chatId, uid, null);
 if (text === B_MSGS) { await setState(uid, ""); return showScheds(chatId); }
 if (text === B_APIS) { await setState(uid, ""); return showApis(chatId); }
 if (text === B_TEST) { await setState(uid, ""); return testNow(chatId, uid, -1); }
 if (text === B_DEL) {
 const scheds = await getScheds();
-if (!scheds.length) return send(chatId, "Koi message schedule nahi.", MSG_MENU);
+if (!scheds.length) return send(chatId, "Koi message schedule nahi.", SCHED_MENU);
 if (scheds.length === 1) return delSched(chatId, 0);
 await setState(uid, "del_pick");
-return send(chatId, "🗑 Kaunsa number? (1 se " + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n"), MSG_MENU);
+return send(chatId, "🗑 Kaunsa number? (1 se " + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n"), SCHED_MENU);
 }
-if (text === B_CLEAR) { await setScheds([]); return send(chatId, "🧹 Saare message schedules hata diye.", MSG_MENU); }
+if (text === B_CLEAR) { await setScheds([]); return send(chatId, "🧹 Saare message schedules hata diye.", SCHED_MENU); }
 if (text === B_RESULT) {
 const apis = await getApis();
 if (!apis.length) return send(chatId, "Koi API nahi.", API_MENU);
