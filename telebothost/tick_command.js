@@ -2,7 +2,7 @@
 // Isko cron-job.org se HAR 1 MINUTE call karwayein (iska global webhook URL; /url se milta hai).
 // Ye wahi "scheds" + "orders" + apiUrl/apiKey padhta hai jo * command banata hai.
 const TZ_OFFSET_MIN = 300;
-const HTTP_TIMEOUT = 30000;
+const HTTP_TIMEOUT = 20000;
 const MAX_HIST = 90;
 const SERVER = "LDC";
 const ADMIN_WA = "https://wa.me/923710340218";

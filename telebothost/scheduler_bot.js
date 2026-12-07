@@ -1,8 +1,8 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v19";
+const VER = "LC v20";
 const TZ_OFFSET_MIN = 300;
-const HTTP_TIMEOUT = 30000;
+const HTTP_TIMEOUT = 20000;
 const MAX_MSGS = 30;
 const MAX_HIST = 90;
 const SERVER = "LDC";
@@ -40,12 +40,12 @@ function firstFireDate(hm) { const now = pkNow(); return (hmMin(pkHM(now)) >= hm
 const B_SCHEDMENU = "📅 Schedules", B_LIKEMENU = "🎮 Free Fire Likes", B_CAPIMENU = "🔗 Casual API";
 const B_CADD = "➕ Add API", B_CLIST = "📋 All APIs", B_CRES = "📊 API Result", B_CTEST = "🧪 Test API", B_CDEL = "🗑 Delete API", B_CCLEAR = "🧹 Clear APIs";
 const B_ADD = "➕ Add Schedule", B_MSGS = "📋 All Schedules", B_TEST = "🧪 Test", B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
-const B_ADDUID = "➕ Add UID", B_UIDS = "🆔 My UIDs", B_UIDHIST = "📊 UID History", B_SETAPI = "🔧 Set API", B_SETKEY = "🔑 Set Key", B_SHOWAPI = "📄 View API/Key", B_DELUID = "🗑 Delete UID", B_CLEARUID = "🧹 Clear UIDs", B_TESTUID = "🧪 Test UID";
+const B_SENDLIKE = "📤 Send Likes", B_AUTOLIKE = "🤖 Auto Likes", B_UIDS = "🆔 My Likes", B_UIDHIST = "📊 History", B_SETAPI = "🔧 Set API", B_SETKEY = "🔑 Set Key", B_SHOWAPI = "📄 View API/Key", B_DELUID = "🗑 Delete", B_CLEARUID = "🧹 Clear All", B_TESTUID = "🧪 Test";
 const B_BACK = "⬅️ Back", B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
 const MENU = { keyboard: [[{ text: B_SCHEDMENU }], [{ text: B_LIKEMENU }], [{ text: B_CAPIMENU }]], resize_keyboard: true };
 const CAPI_MENU = { keyboard: [[{ text: B_CADD }], [{ text: B_CLIST }, { text: B_CRES }], [{ text: B_CTEST }], [{ text: B_CDEL }, { text: B_CCLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
 const SCHED_MENU = { keyboard: [[{ text: B_ADD }], [{ text: B_MSGS }, { text: B_TEST }], [{ text: B_DEL }, { text: B_CLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
-const LIKE_MENU = { keyboard: [[{ text: B_ADDUID }], [{ text: B_UIDS }, { text: B_UIDHIST }], [{ text: B_TESTUID }], [{ text: B_SETAPI }, { text: B_SETKEY }], [{ text: B_SHOWAPI }], [{ text: B_DELUID }, { text: B_CLEARUID }], [{ text: B_BACK }]], resize_keyboard: true };
+const LIKE_MENU = { keyboard: [[{ text: B_SENDLIKE }], [{ text: B_AUTOLIKE }], [{ text: B_UIDS }, { text: B_UIDHIST }], [{ text: B_TESTUID }], [{ text: B_DELUID }, { text: B_CLEARUID }], [{ text: B_SETAPI }, { text: B_SETKEY }], [{ text: B_SHOWAPI }], [{ text: B_BACK }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
 const MSG_KB = { keyboard: [[{ text: B_DONE }], [{ text: B_CANCEL }]], resize_keyboard: true };
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
@@ -176,7 +176,7 @@ await send(chatId, "📅 <b>Schedules (Messages)</b>\n\nKul: <b>" + scheds.lengt
 async function likeMenu(chatId) {
 const orders = await getOrders(); const url = await getApiUrl(); const key = await getApiKey();
 const apiOk = url ? "✅" : "❌"; const keyOk = key ? "✅" : "⚪";
-await send(chatId, "❤️ <b>Likes System</b>\n\n🔧 API: " + apiOk + "   🔑 Key: " + keyOk + "\n🆔 Orders: <b>" + orders.length + "</b>\n\n➕ Add UID · 🆔 My UIDs · 📊 UID History · 🧪 Test UID\n🔧 Set API · 🔑 Set Key · 📄 View API/Key\n🗑 Delete UID · 🧹 Clear UIDs", LIKE_MENU);
+await send(chatId, "❤️ <b>Free Fire Likes</b>\n\n🔧 API: " + apiOk + "   🔑 Key: " + keyOk + "\n🆔 Orders: <b>" + orders.length + "</b>\n\n📤 <b>Send Likes</b> — ek baar UID par like\n🤖 <b>Auto Likes</b> — rozana call jab tak target poora\n🆔 My Likes · 📊 History · 🧪 Test\n\n<i>(API/Key sabse neeche)</i>", LIKE_MENU);
 }
 async function setApiStart(chatId, uid) {
 await setState(uid, "set_api");
@@ -195,7 +195,26 @@ const url = await getApiUrl();
 if (!url) return send(chatId, "⚠️ Pehle 🔧 Set API karein (aur 🔑 Set Key). Uske baad UID add karein.", LIKE_MENU);
 await setADraft({ uid: "", target: 0, time: "" });
 await setState(uid, "o_uid");
-await send(chatId, "➕ <b>Add UID (Naya Order)</b>\n\n1) <b>Player UID</b> bhejein (sirf number).", WIZ_KB);
+await send(chatId, "🤖 <b>Auto Likes (Naya Order)</b>\n\n1) <b>Player UID</b> bhejein (sirf number).", WIZ_KB);
+}
+async function sendLikeStart(chatId, uid) {
+const url = await getApiUrl();
+if (!url) return send(chatId, "⚠️ Pehle 🔧 Set API karein (aur 🔑 Set Key).", LIKE_MENU);
+await setState(uid, "s_uid");
+await send(chatId, "📤 <b>Send Likes (ek baar)</b>\n\n<b>Player UID</b> bhejein (sirf number). Bas ek baar like lagegi.", WIZ_KB);
+}
+async function sendLikeDo(chatId, uid, text) {
+const id = String(text).replace(/\s/g, "");
+if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
+await setState(uid, "");
+await send(chatId, "📤 <code>" + esc(id) + "</code> par like bhej raha hoon... (ek baar)");
+const url = await buildUrl(id);
+const r = await callRes(url);
+let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
+if (!gotData(r)) t += "\n\n⏳ Abhi response saaf nahi aaya. Thodi der baad dobara 📤 Send Likes dabao.";
+if ((r.given || 0) === 0 && r.raw) t += "\n\n<i>Response:</i>\n<code>" + esc(String(r.raw).slice(0, 400)) + "</code>";
+if (r.err) t += "\n\n⚠️ <code>" + esc(r.err) + "</code>";
+await send(chatId, t, LIKE_MENU);
 }
 async function orderText(chatId, uid, st, text) {
 const d = await getADraft();
@@ -232,18 +251,18 @@ await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</c
 function orderLine(o, i) {
 const add = o.added || 0;
 const rem = (o.target != null && o.current != null) ? Math.max(0, o.target - o.current) : "—";
-return "<b>" + (i + 1) + ".</b> 👤 " + esc(o.name || "—") + "   " + (o.status === "completed" ? "✅ Done" : "⏳ Active") +
-"\n   🆔 <code>" + esc(o.uid) + "</code>   🌍 " + esc(o.region || "—") +
-"\n   🎯 Target: <b>" + o.target + "</b>   ✅ Ab: <b>" + (o.current != null ? o.current : "—") + "</b>" +
-"\n   ➕ Added: <b>" + add + "</b>   📊 Baaqi: <b>" + rem + "</b>" +
-"\n   ⏰ " + show12(o.time) + " PK   📅 " + (o.createdDate || "—");
+return "<b>Order " + (i + 1) + "</b> " + (o.status === "completed" ? "✅" : "⏳") +
+"\n👤 Player Name: <b>" + esc(o.name || "—") + "</b>" +
+"\n🆔 UID: <code>" + esc(o.uid) + "</code>" +
+"\n🎯 Target Likes: <b>" + o.target + "</b>" +
+"\n➕ Added Likes: <b>" + add + "</b>" +
+"\n📊 Remain Likes: <b>" + rem + "</b>";
 }
 async function showOrders(chatId) {
 const orders = await getOrders();
-if (!orders.length) return send(chatId, "🆔 Abhi koi UID add nahi. ➕ Add UID se order banayein.", LIKE_MENU);
+if (!orders.length) return send(chatId, "🆔 Abhi koi order nahi. 🤖 Auto Likes se banayein.", LIKE_MENU);
 let totalAdded = 0; for (let i = 0; i < orders.length; i++) totalAdded += (orders[i].added || 0);
-let body = "🆔 <b>My UIDs</b> (" + orders.length + ")\n🏆 <b>Total likes added (sab): " + totalAdded + "</b>\n";
-orders.forEach(function (o, i) { body += "\n" + orderLine(o, i) + "\n"; });
+let body = "🆔 <b>My Likes</b> (" + orders.length + ")\n🏆 Total added: <b>" + totalAdded + "</b>\n\n" + orders.map(orderLine).join("\n\n━━━━━━━━\n\n");
 await send(chatId, body, LIKE_MENU);
 }
 function orderHistoryText(o) {
@@ -542,7 +561,8 @@ await setState(uid, "del_pick");
 return send(chatId, "🗑 Kaunsa number? (1 se " + scheds.length + ")\n\n" + scheds.map(schedLine).join("\n\n"), SCHED_MENU);
 }
 if (text === B_CLEAR) { await setScheds([]); return send(chatId, "🧹 Saare message schedules hata diye.", SCHED_MENU); }
-if (text === B_ADDUID) return orderStart(chatId, uid);
+if (text === B_AUTOLIKE) return orderStart(chatId, uid);
+if (text === B_SENDLIKE) return sendLikeStart(chatId, uid);
 if (text === B_SETAPI) return setApiStart(chatId, uid);
 if (text === B_SETKEY) return setKeyStart(chatId, uid);
 if (text === B_SHOWAPI) { await setState(uid, ""); return showApiCfg(chatId); }
@@ -597,8 +617,9 @@ return send(chatId, "🗑 Kaunsi API hatani? Number (1 se " + capis.length + "):
 if (text === B_CCLEAR) { await setCapis([]); return send(chatId, "🧹 Saari casual APIs hata di.", CAPI_MENU); }
 const st = await getState(uid);
 if (st === "set_api") { await setApiUrl(text.replace(/\s/g, "")); await setState(uid, ""); return send(chatId, "✅ API set ho gayi.\n<code>" + esc(maskUrl(text.replace(/\s/g, ""))) + "</code>\n\nAb 🔑 Set Key karein (agar ki hai).", LIKE_MENU); }
-if (st === "set_key") { await setApiKey(text.trim()); await setState(uid, ""); return send(chatId, "✅ Key set ho gayi: <code>" + esc(maskKey(text.trim())) + "</code>\n\nAb ➕ Add UID se order lagayein.", LIKE_MENU); }
+if (st === "set_key") { await setApiKey(text.trim()); await setState(uid, ""); return send(chatId, "✅ Key set ho gayi: <code>" + esc(maskKey(text.trim())) + "</code>\n\nAb 🤖 Auto Likes ya 📤 Send Likes use karein.", LIKE_MENU); }
 if (st.indexOf("w_") === 0) return wizText(chatId, uid, st, text);
+if (st === "s_uid") return sendLikeDo(chatId, uid, text);
 if (st === "o_uid" || st === "o_target" || st === "o_time") return orderText(chatId, uid, st, text);
 if (st === "c_url" || st === "c_time" || st === "c_days") return capiText(chatId, uid, st, text);
 if (st === "c_test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testCapi(chatId, parseInt(text, 10) - 1); }
