@@ -17,6 +17,8 @@ async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
 async function setScheds(a) { await db.bot.set("scheds", a); }
 async function getOrders() { return (await db.bot.get("orders", [])) || []; }
 async function setOrders(a) { await db.bot.set("orders", a); }
+async function getCapis() { return (await db.bot.get("capis", [])) || []; }
+async function setCapis(a) { await db.bot.set("capis", a); }
 async function getApiUrl() { return (await db.bot.get("apiUrl", "")) || ""; }
 async function getApiKey() { return (await db.bot.get("apiKey", "")) || ""; }
 async function notify(chatId, text) {
@@ -109,6 +111,21 @@ function tplCompleted(o) {
   t += "📞 𝗔𝗱𝗺𝗶𝗻 𝗖𝗼𝗻𝘁𝗮𝗰𝘁:\n\n👉🏻 " + ADMIN_WA;
   return t;
 }
+async function callSimple(url) {
+  const r = await callRes(url);
+  return { ok: r.ok, likes: r.given || 0, before: r.before, after: r.after, name: r.name, region: r.region, raw: r.raw, err: r.err };
+}
+function capiResultText(prefix, r) {
+  let t;
+  if (!r.ok && !(r.likes > 0)) { t = prefix + " ❌ fail"; if (r.err) t += "\nWajah: <code>" + esc(r.err) + "</code>"; }
+  else {
+    t = prefix + " ✅\n👍 Likes add hue: <b>" + (r.likes || 0) + "</b>";
+    if (r.name) t += "\n🎮 " + esc(r.name);
+    if (r.before != null && r.after != null) t += "\n📈 " + r.before + " → " + r.after;
+  }
+  if (r.raw) t += "\n\n<i>Poora response:</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
+  return t;
+}
 function isComplete(o) { return (o.target != null && o.current != null && o.current >= o.target); }
 async function runOrder(o, today) {
   const url = await buildUrl(o.uid);
@@ -158,6 +175,26 @@ async function tick() {
       if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
     }));
     await setOrders(orders); // save
+  }
+
+  // casual APIs: same time waale sab ek SAATH
+  const capis = await getCapis(); const cdue = [];
+  for (let i = 0; i < capis.length; i++) {
+    const c = capis[i];
+    if ((c.days || 0) <= 0) continue;
+    if (c.lastDate !== today && hmMin(hm) >= hmMin(c.time)) { c.lastDate = today; c.days = (c.days || 1) - 1; cdue.push(c); }
+  }
+  if (cdue.length) {
+    await setCapis(capis);
+    await Promise.all(cdue.map(async function (c) {
+      const r = await callSimple(c.url);
+      c.history = c.history || [];
+      c.history.push({ date: today, likes: r.likes || 0, ok: r.ok, err: r.err });
+      if (c.history.length > MAX_HIST) c.history = c.history.slice(-MAX_HIST);
+      c.total = (c.total || 0) + (r.likes || 0);
+      if (c.owner) await notify(c.owner, capiResultText("🔗 " + esc(c.name || "API") + " @ " + show12(hm) + " (" + c.days + " din baaqi)", r));
+    }));
+    await setCapis(capis);
   }
 }
 await tick();

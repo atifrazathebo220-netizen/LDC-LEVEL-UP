@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v14";
+const VER = "LC v15";
 const TZ_OFFSET_MIN = 300;
 const MAX_MSGS = 30;
 const MAX_HIST = 90;
@@ -36,11 +36,13 @@ return pad(h) + ":" + pad(min);
 function show12(hm) { const p = String(hm || "0:0").split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
 function hmMin(hm) { const p = String(hm || "0:0").split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
 function firstFireDate(hm) { const now = pkNow(); return (hmMin(pkHM(now)) >= hmMin(hm)) ? pkDate(now) : ""; }
-const B_SCHEDMENU = "📅 Schedules", B_LIKEMENU = "❤️ Likes System";
+const B_SCHEDMENU = "📅 Schedules", B_LIKEMENU = "🎮 Free Fire Likes", B_CAPIMENU = "🔗 Casual API";
+const B_CADD = "➕ Add API", B_CLIST = "📋 All APIs", B_CRES = "📊 API Result", B_CTEST = "🧪 Test API", B_CDEL = "🗑 Delete API", B_CCLEAR = "🧹 Clear APIs";
 const B_ADD = "➕ Add Schedule", B_MSGS = "📋 All Schedules", B_TEST = "🧪 Test", B_DEL = "🗑 Delete One", B_CLEAR = "🧹 Clear All";
 const B_ADDUID = "➕ Add UID", B_UIDS = "🆔 My UIDs", B_UIDHIST = "📊 UID History", B_SETAPI = "🔧 Set API", B_SETKEY = "🔑 Set Key", B_SHOWAPI = "📄 View API/Key", B_DELUID = "🗑 Delete UID", B_CLEARUID = "🧹 Clear UIDs", B_TESTUID = "🧪 Test UID";
 const B_BACK = "⬅️ Back", B_DONE = "✅ Done", B_CANCEL = "✖️ Cancel";
-const MENU = { keyboard: [[{ text: B_SCHEDMENU }], [{ text: B_LIKEMENU }]], resize_keyboard: true };
+const MENU = { keyboard: [[{ text: B_SCHEDMENU }], [{ text: B_LIKEMENU }], [{ text: B_CAPIMENU }]], resize_keyboard: true };
+const CAPI_MENU = { keyboard: [[{ text: B_CADD }], [{ text: B_CLIST }, { text: B_CRES }], [{ text: B_CTEST }], [{ text: B_CDEL }, { text: B_CCLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
 const SCHED_MENU = { keyboard: [[{ text: B_ADD }], [{ text: B_MSGS }, { text: B_TEST }], [{ text: B_DEL }, { text: B_CLEAR }], [{ text: B_BACK }]], resize_keyboard: true };
 const LIKE_MENU = { keyboard: [[{ text: B_ADDUID }], [{ text: B_UIDS }, { text: B_UIDHIST }], [{ text: B_TESTUID }], [{ text: B_SETAPI }, { text: B_SETKEY }], [{ text: B_SHOWAPI }], [{ text: B_DELUID }, { text: B_CLEARUID }], [{ text: B_BACK }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
@@ -49,6 +51,8 @@ async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
 async function setScheds(a) { await db.bot.set("scheds", a); }
 async function getOrders() { return (await db.bot.get("orders", [])) || []; }
 async function setOrders(a) { await db.bot.set("orders", a); }
+async function getCapis() { return (await db.bot.get("capis", [])) || []; }
+async function setCapis(a) { await db.bot.set("capis", a); }
 async function getApiUrl() { return (await db.bot.get("apiUrl", "")) || ""; }
 async function setApiUrl(v) { await db.bot.set("apiUrl", v); }
 async function getApiKey() { return (await db.bot.get("apiKey", "")) || ""; }
@@ -278,6 +282,83 @@ if ((r.given || 0) === 0 && r.raw) t += "\n\n<i>Response (debug):</i>\n<code>" +
 if (r.err) t += "\n\n⚠️ <code>" + esc(r.err) + "</code>";
 await send(chatId, t, LIKE_MENU);
 }
+async function callSimple(url) {
+const r = await callRes(url);
+return { ok: r.ok, likes: r.given || 0, before: r.before, after: r.after, name: r.name, region: r.region, raw: r.raw, err: r.err };
+}
+function capiResultText(prefix, r) {
+let t;
+if (!r.ok && !(r.likes > 0)) { t = prefix + " ❌ fail"; if (r.err) t += "\nWajah: <code>" + esc(r.err) + "</code>"; }
+else {
+t = prefix + " ✅\n👍 Likes add hue: <b>" + (r.likes || 0) + "</b>";
+if (r.name) t += "\n🎮 " + esc(r.name);
+if (r.before != null && r.after != null) t += "\n📈 " + r.before + " → " + r.after;
+}
+if (r.raw) t += "\n\n<i>Poora response:</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
+return t;
+}
+function capiLine(c, i, today) {
+let aaj = 0; const h = c.history || []; for (let k = 0; k < h.length; k++) if (h[k].date === today) aaj += (h[k].likes || 0);
+return "<b>" + (i + 1) + ".</b> " + esc(c.name || ("API " + (i + 1))) + "\n   ⏰ " + show12(c.time) + " PK · " + c.days + " din baaqi\n   👍 Aaj: " + aaj + " · Total: " + (c.total || 0);
+}
+async function capiMenu(chatId) {
+const capis = await getCapis();
+await send(chatId, "🔗 <b>Casual API</b>\n\nKul: <b>" + capis.length + "</b>\n\nKoi bhi API URL + time + din. Us time daily call ho ke likes count hote hain.\n\n➕ Add API · 📋 All APIs · 📊 API Result · 🧪 Test API · 🗑 Delete · 🧹 Clear", CAPI_MENU);
+}
+async function showCapis(chatId) {
+const capis = await getCapis(); const today = pkDate(pkNow());
+if (!capis.length) return send(chatId, "🔗 Koi casual API nahi. ➕ Add API se banayein.", CAPI_MENU);
+let tot = 0; for (let i = 0; i < capis.length; i++) tot += (capis[i].total || 0);
+let body = "🔗 <b>Casual APIs</b> (" + capis.length + ")\n🏆 <b>All-time total likes: " + tot + "</b>\n\n" + capis.map(function (c, i) { return capiLine(c, i, today); }).join("\n\n");
+await send(chatId, body, CAPI_MENU);
+}
+async function capiStart(chatId, uid) {
+await setADraft({ kind: "capi", url: "", time: "", days: 1 });
+await setState(uid, "c_url");
+await send(chatId, "➕ <b>Add Casual API</b>\n\n1) <b>API URL</b> bhejein (poori).\n⚠️ Agar is URL me koi aisi cheez hai jo preview par chal jaye, to sensitive hissa khaali chhorein.", WIZ_KB);
+}
+async function capiText(chatId, uid, st, text) {
+const d = await getADraft();
+if (!d) { await setState(uid, ""); return panel(chatId); }
+if (st === "c_url") {
+const u = text.replace(/\s/g, "");
+if (!/^https?:\/\//i.test(u)) return send(chatId, "URL <code>http</code> se shuru honi chahiye. Dobara bhejein:", WIZ_KB);
+d.url = u; await setADraft(d); await setState(uid, "c_time");
+return send(chatId, "2) <b>Kitne baje</b>? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+}
+if (st === "c_time") {
+const hm = parseTime(text);
+if (!hm) return send(chatId, "Time galat. Aise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+d.time = hm; await setADraft(d); await setState(uid, "c_days");
+return send(chatId, "3) <b>Kitne din</b>? Number, jaise <code>1</code> ya <code>10</code>.", WIZ_KB);
+}
+if (st === "c_days") {
+const n = parseInt(String(text).replace(/[^\d]/g, ""), 10);
+if (!(n >= 1)) return send(chatId, "Kitne din? Number likhein:", WIZ_KB);
+d.days = n; await setADraft(d); return capiSave(chatId, uid);
+}
+}
+async function capiSave(chatId, uid) {
+const d = await getADraft(); const capis = await getCapis();
+const c = { id: Date.now(), url: d.url, time: d.time, days: d.days, lastDate: firstFireDate(d.time), owner: String(chatId), total: 0, history: [], name: "API " + (capis.length + 1) };
+capis.push(c); await setCapis(capis); await setADraft(null); await setState(uid, "");
+await armTick(true);
+await send(chatId, "✅ <b>Casual API save!</b>\n⏰ " + show12(c.time) + " PK · " + c.days + " din\n\n<b>Abhi call nahi ki.</b> Time par khud chalegi. (Abhi aazmane ke liye 🧪 Test API.)", MENU);
+}
+async function testCapi(chatId, idx) {
+const capis = await getCapis();
+if (!(idx >= 0 && idx < capis.length)) return send(chatId, "Galat number.", CAPI_MENU);
+const c = capis[idx];
+await send(chatId, "🧪 " + esc(c.name || "API") + " ko abhi call kar raha hoon... (test, total nahi badlega)");
+const r = await callSimple(c.url);
+await send(chatId, capiResultText("🧪 Test — " + esc(c.name || "API"), r), CAPI_MENU);
+}
+async function delCapi(chatId, idx) {
+const capis = await getCapis();
+if (!(idx >= 0 && idx < capis.length)) return send(chatId, "Galat number.", CAPI_MENU);
+const rem = capis.splice(idx, 1)[0]; await setCapis(capis);
+return send(chatId, "🗑 API hata di: " + esc(rem.name || "API") + " (" + show12(rem.time) + ")", CAPI_MENU);
+}
 function schedLine(s, i) {
 return "<b>" + (i + 1) + ".</b> → <code>" + esc(s.target) + "</code>\n   ⏰ " + show12(s.time) + " PK · " + s.msgs.length + " msg · " + s.days + " din baaqi";
 }
@@ -365,6 +446,7 @@ return send(chatId, "🗑 Hata diya: <code>" + esc(rem.target) + "</code> @ " + 
 async function hasActive() {
 const s = await getScheds(); for (let i = 0; i < s.length; i++) if ((s[i].days || 0) > 0) return true;
 const a = await getOrders(); for (let i = 0; i < a.length; i++) if (a[i].status !== "completed") return true;
+const c = await getCapis(); for (let i = 0; i < c.length; i++) if ((c[i].days || 0) > 0) return true;
 return false;
 }
 async function armTick(force) {
@@ -408,6 +490,24 @@ if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, 
 }));
 await setOrders(orders);
 }
+const capis = await getCapis(); const cdue = [];
+for (let i = 0; i < capis.length; i++) {
+const c = capis[i];
+if ((c.days || 0) <= 0) continue;
+if (c.lastDate !== today && hmMin(hm) >= hmMin(c.time)) { c.lastDate = today; c.days = (c.days || 1) - 1; cdue.push(c); }
+}
+if (cdue.length) {
+await setCapis(capis);
+await Promise.all(cdue.map(async function (c) {
+const r = await callSimple(c.url);
+c.history = c.history || [];
+c.history.push({ date: today, likes: r.likes || 0, ok: r.ok, err: r.err });
+if (c.history.length > MAX_HIST) c.history = c.history.slice(-MAX_HIST);
+c.total = (c.total || 0) + (r.likes || 0);
+if (c.owner) await notify(c.owner, capiResultText("🔗 " + esc(c.name || "API") + " @ " + show12(hm) + " (" + c.days + " din baaqi)", r));
+}));
+await setCapis(capis);
+}
 }
 async function onStart(chatId, uid) { await setState(uid, ""); await armTick(); await panel(chatId); }
 async function onText(chatId, uid, text) {
@@ -417,6 +517,7 @@ if (text === B_CANCEL) { await setDraft(null); await setADraft(null); await setS
 if (text === B_BACK) { await setState(uid, ""); return panel(chatId); }
 if (text === B_SCHEDMENU) { await setState(uid, ""); return schedMenu(chatId); }
 if (text === B_LIKEMENU) { await setState(uid, ""); return likeMenu(chatId); }
+if (text === B_CAPIMENU) { await setState(uid, ""); return capiMenu(chatId); }
 if (text === B_DONE) return wizDone(chatId, uid);
 if (text === B_ADD) return wizStart(chatId, uid);
 if (text === B_MSGS) { await setState(uid, ""); return showScheds(chatId); }
@@ -456,11 +557,40 @@ await setState(uid, "o_del_pick");
 return send(chatId, "🗑 Kaunsi UID hatani? Number (1 se " + orders.length + "):\n\n" + orders.map(orderLine).join("\n\n"), LIKE_MENU);
 }
 if (text === B_CLEARUID) { await setOrders([]); return send(chatId, "🧹 Saari UIDs hata di.", LIKE_MENU); }
+if (text === B_CADD) return capiStart(chatId, uid);
+if (text === B_CLIST) { await setState(uid, ""); return showCapis(chatId); }
+if (text === B_CRES) {
+const capis = await getCapis(); const today = pkDate(pkNow());
+if (!capis.length) return send(chatId, "Koi casual API nahi.", CAPI_MENU);
+let tot = 0; for (let i = 0; i < capis.length; i++) tot += (capis[i].total || 0);
+let body = "📊 <b>Casual API Results</b>\n🏆 Total: <b>" + tot + "</b>\n\n" + capis.map(function (c, i) { return capiLine(c, i, today); }).join("\n\n");
+return send(chatId, body, CAPI_MENU);
+}
+if (text === B_CTEST) {
+const capis = await getCapis();
+if (!capis.length) return send(chatId, "Koi casual API nahi.", CAPI_MENU);
+if (capis.length === 1) return testCapi(chatId, 0);
+await setState(uid, "c_test_pick");
+const today = pkDate(pkNow());
+return send(chatId, "🧪 Kaunsi API test karun? Number (1 se " + capis.length + "):\n\n" + capis.map(function (c, i) { return capiLine(c, i, today); }).join("\n\n"), CAPI_MENU);
+}
+if (text === B_CDEL) {
+const capis = await getCapis();
+if (!capis.length) return send(chatId, "Koi casual API nahi.", CAPI_MENU);
+if (capis.length === 1) return delCapi(chatId, 0);
+await setState(uid, "c_del_pick");
+const today = pkDate(pkNow());
+return send(chatId, "🗑 Kaunsi API hatani? Number (1 se " + capis.length + "):\n\n" + capis.map(function (c, i) { return capiLine(c, i, today); }).join("\n\n"), CAPI_MENU);
+}
+if (text === B_CCLEAR) { await setCapis([]); return send(chatId, "🧹 Saari casual APIs hata di.", CAPI_MENU); }
 const st = await getState(uid);
 if (st === "set_api") { await setApiUrl(text.replace(/\s/g, "")); await setState(uid, ""); return send(chatId, "✅ API set ho gayi.\n<code>" + esc(maskUrl(text.replace(/\s/g, ""))) + "</code>\n\nAb 🔑 Set Key karein (agar ki hai).", LIKE_MENU); }
 if (st === "set_key") { await setApiKey(text.trim()); await setState(uid, ""); return send(chatId, "✅ Key set ho gayi: <code>" + esc(maskKey(text.trim())) + "</code>\n\nAb ➕ Add UID se order lagayein.", LIKE_MENU); }
 if (st.indexOf("w_") === 0) return wizText(chatId, uid, st, text);
-if (st.indexOf("o_") === 0 && (st === "o_uid" || st === "o_target" || st === "o_time")) return orderText(chatId, uid, st, text);
+if (st === "o_uid" || st === "o_target" || st === "o_time") return orderText(chatId, uid, st, text);
+if (st === "c_url" || st === "c_time" || st === "c_days") return capiText(chatId, uid, st, text);
+if (st === "c_test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testCapi(chatId, parseInt(text, 10) - 1); }
+if (st === "c_del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delCapi(chatId, parseInt(text, 10) - 1); }
 if (st === "test_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return testNow(chatId, uid, parseInt(text, 10) - 1); }
 if (st === "del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delSched(chatId, parseInt(text, 10) - 1); }
 if (st === "o_del_pick" && /^\d+$/.test(text)) { await setState(uid, ""); return delOrder(chatId, parseInt(text, 10) - 1); }
