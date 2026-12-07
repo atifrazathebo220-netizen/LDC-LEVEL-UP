@@ -7,7 +7,7 @@
 // =====================================================================
 
 const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
-const VER = "LC v9";
+const VER = "LC v10";
 // ============================================================================
 //  APNI API URLs YAHAN DAALEIN (TeleBotHost code editor me — Telegram me KABHI nahi).
 //  Jis number ke saamne URL daaloge, Telegram me "🔗 Add API" me WAHI number chunna.
@@ -89,7 +89,7 @@ function schedLine(s, i) {
 }
 function shortUrl(u) { u = String(u || ""); return u.length > 48 ? u.slice(0, 45) + "..." : u; }
 function todayLikes(api, today) { let t = 0; const h = api.history || []; for (let i = 0; i < h.length; i++) if (h[i].date === today) t += (h[i].likes || 0); return t; }
-function lastUid(api) { const h = api.history || []; for (let i = h.length - 1; i >= 0; i--) if (h[i] && h[i].uid) return String(h[i].uid); return ""; }
+function lastUid(api) { const h = api.history || []; for (let i = h.length - 1; i >= 0; i--) if (h[i] && h[i].uid) return String(h[i].uid); return api.uid ? String(api.uid) : ""; }
 function apiLine(api, i, today) {
   const uid = lastUid(api);
   return "<b>" + (i + 1) + ".</b> " + esc(api.name || ("API " + (i + 1))) + "\n   ⏰ " + show12(api.time) + " PK · " + api.days + " din baaqi\n   👍 Aaj: " + todayLikes(api, today) + " · Total: " + (api.total || 0) + "\n   🆔 UID: <code>" + (uid ? esc(uid) : "— (abhi run nahi hua)") + "</code>";
@@ -226,9 +226,9 @@ async function apiSave(chatId, uid) {
   if (d.editId) {
     api = null; for (let i = 0; i < apis.length; i++) if (apis[i].id === d.editId) api = apis[i];
     if (!api) { await setADraft(null); await setState(uid, ""); return send(chatId, "API nahi mili.", MENU); }
-    api.url = d.url; api.slot = d.slot; api.time = d.time; api.days = d.days; api.lastDate = firstFireDate(d.time); api.name = "API " + (d.slot + 1);
+    api.url = d.url; api.slot = d.slot; api.time = d.time; api.days = d.days; api.lastDate = firstFireDate(d.time); api.name = "API " + (d.slot + 1); api.uid = urlUid(d.url);
   } else {
-    api = { id: Date.now(), slot: d.slot, url: d.url, time: d.time, days: d.days, lastDate: firstFireDate(d.time), owner: String(chatId), history: [], total: 0, name: "API " + (d.slot + 1) };
+    api = { id: Date.now(), slot: d.slot, url: d.url, uid: urlUid(d.url), time: d.time, days: d.days, lastDate: firstFireDate(d.time), owner: String(chatId), history: [], total: 0, name: "API " + (d.slot + 1) };
     apis.push(api);
   }
   await setApis(apis); await setADraft(null); await setState(uid, "");
@@ -237,12 +237,13 @@ async function apiSave(chatId, uid) {
 }
 
 // ---------- API call + result text ----------
-// Response object jahan se bhi mile (data/content/body/text), JSON nikaalo
 function respJson(res) {
   if (!res) return null;
   if (res.data && typeof res.data === "object") return res.data;
-  const raw = (typeof res.data === "string" ? res.data : "") || res.content || res.body || res.text || "";
-  if (raw && typeof raw === "string") { try { return JSON.parse(raw); } catch (e) {} }
+  if (res.content && typeof res.content === "object") return res.content;
+  if (res.body && typeof res.body === "object") return res.body;
+  const raw = (typeof res.data === "string" ? res.data : "") || (typeof res.content === "string" ? res.content : "") || (typeof res.body === "string" ? res.body : "") || (typeof res.text === "string" ? res.text : "");
+  if (raw) { try { return JSON.parse(raw); } catch (e) {} }
   if (res.json && typeof res.json === "object") return res.json;
   return null;
 }
@@ -254,9 +255,29 @@ function respRaw(res) {
   if (typeof res.data === "string") return res.data;
   try { return JSON.stringify(res.data || res); } catch (e) { return ""; }
 }
-// kai possible field names me se number nikaalo
-function pickNum(j, keys) { for (let i = 0; i < keys.length; i++) { const v = j[keys[i]]; if (v !== undefined && v !== null && v !== "" && !isNaN(Number(v))) return Number(v); } return null; }
-function pickVal(j, keys) { for (let i = 0; i < keys.length; i++) { const v = j[keys[i]]; if (v !== undefined && v !== null && v !== "") return v; } return undefined; }
+function normKey(k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+// Object/array me kahin bhi (nested) key dhoondho (normalize kar ke); wantNum=true to number laao
+function deepFind(obj, normNames, wantNum, depth) {
+  if (obj == null || depth > 6 || typeof obj !== "object") return undefined;
+  for (const k in obj) {
+    try {
+      if (normNames.indexOf(normKey(k)) !== -1) {
+        const v = obj[k];
+        if (wantNum) { if (v !== "" && v != null && !isNaN(Number(v))) return Number(v); }
+        else { if (v !== "" && v != null && typeof v !== "object") return v; }
+      }
+    } catch (e) {}
+  }
+  for (const k in obj) { try { const r = deepFind(obj[k], normNames, wantNum, depth + 1); if (r !== undefined) return r; } catch (e) {} }
+  return undefined;
+}
+const LIKE_KEYS = ["likesgiven", "likesadded", "givenlikes", "likegiven", "addedlikes", "likesgained", "added", "gained", "likes"];
+const BEFORE_KEYS = ["likesbefore", "beforelikes", "before"];
+const AFTER_KEYS = ["likesafter", "afterlikes", "after"];
+const UID_KEYS = ["uid", "playerid", "playeruid", "id"];
+const NICK_KEYS = ["playernickname", "nickname", "nick", "playername", "name"];
+// URL se uid nikaalo (uid= / player_id= / id=)
+function urlUid(url) { const m = String(url || "").match(/[?&](?:uid|player_id|playerid|playeruid|id)=([^&#]+)/i); return m ? decodeURIComponent(m[1]) : ""; }
 async function callApi(url) {
   try {
     const res = await HTTP.get(url, { timeout: 20000 });
@@ -264,16 +285,18 @@ async function callApi(url) {
     if (res && res.ok === false) return { ok: false, likes: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
     if (j) {
-      const likes = pickNum(j, ["likesGiven", "likes_given", "likeGiven", "givenLikes", "added", "likesAdded", "likes"]);
-      const before = pickNum(j, ["likesBefore", "likes_before", "beforeLikes", "before"]);
-      const after = pickNum(j, ["likesAfter", "likes_after", "afterLikes", "after"]);
+      let likes = deepFind(j, LIKE_KEYS, true, 0);
+      const before = deepFind(j, BEFORE_KEYS, true, 0);
+      const after = deepFind(j, AFTER_KEYS, true, 0);
+      if (likes == null && before != null && after != null) likes = after - before;
       const okFlag = (j.success === false || j.status === false || j.status === "error") ? false : true;
       return {
         ok: okFlag,
-        likes: (likes != null ? likes : (before != null && after != null ? after - before : 0)),
-        before: before, after: after,
-        uid: pickVal(j, ["uid", "player_id", "playerId", "id"]),
-        nick: pickVal(j, ["playerNickname", "nickname", "nick", "name", "playerName"]),
+        likes: (likes != null ? likes : 0),
+        before: (before != null ? before : undefined),
+        after: (after != null ? after : undefined),
+        uid: deepFind(j, UID_KEYS, false, 0) || urlUid(url),
+        nick: deepFind(j, NICK_KEYS, false, 0),
         raw: raw
       };
     }
