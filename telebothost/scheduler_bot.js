@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v10";
+const VER = "LC v11";
 const API_URLS = [
 "", "", "", "", "", "", "", "", "", "",
 "", "", "", "", "", "", "", "", "", "",
@@ -242,7 +242,7 @@ function urlUid(url) { const m = String(url || "").match(/[?&](?:uid|player_id|p
 async function callApi(url) {
 try {
 const res = await HTTP.get(url, { timeout: 20000 });
-const raw = respRaw(res).slice(0, 400);
+const raw = respRaw(res).slice(0, 1200);
 if (res && res.ok === false) return { ok: false, likes: 0, err: "HTTP " + (res.status || "?"), raw: raw };
 const j = respJson(res);
 if (j) {
@@ -265,12 +265,15 @@ return { ok: true, likes: 0, raw: raw };
 } catch (e) { return { ok: false, likes: 0, err: String((e && e.message) || e).slice(0, 200) }; }
 }
 function apiResultText(prefix, r) {
-if (!r.ok && !r.likes) return prefix + " ❌ fail\nWajah: <code>" + esc(r.err || r.raw || "unknown") + "</code>";
-let t = prefix + " ✅\n👍 Likes diye: <b>" + (r.likes || 0) + "</b>";
+let t;
+if (!r.ok && !r.likes) { t = prefix + " ❌ fail"; if (r.err) t += "\nWajah: <code>" + esc(r.err) + "</code>"; }
+else {
+t = prefix + " ✅\n👍 Likes add hue: <b>" + (r.likes || 0) + "</b>";
 if (r.nick) t += "\n🎮 " + esc(r.nick);
 if (r.uid) t += "\n🆔 " + esc(r.uid);
 if (r.before != null && r.after != null) t += "\n📈 " + r.before + " → " + r.after;
-if ((r.likes || 0) === 0 && r.raw) t += "\n\n<i>Response (debug):</i>\n<code>" + esc(String(r.raw).slice(0, 300)) + "</code>";
+}
+if (r.raw) t += "\n\n<i>Poora response:</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
 return t;
 }
 function apiHistoryText(api) {
