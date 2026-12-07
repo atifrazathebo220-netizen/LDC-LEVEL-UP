@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v8";
+const VER = "LC v9";
 const API_URLS = [
 "", "", "", "", "", "", "", "", "", "",
 "", "", "", "", "", "", "", "", "", "",
@@ -200,13 +200,45 @@ await setApis(apis); await setADraft(null); await setState(uid, "");
 await armTick(true);
 await send(chatId, "✅ <b>API " + (d.editId ? "update" : "save") + " ho gayi!</b> <i>(" + VER + ")</i>\n⏰ " + show12(api.time) + " PK · " + api.days + " din\n\n<b>Abhi call nahi ki — sirf save ki hai.</b> Time par khud chalegi.\n(Abhi aazmana ho to 🔗 APIs se API chun kar 🧪 Test karein.)", MENU);
 }
+function respJson(res) {
+if (!res) return null;
+if (res.data && typeof res.data === "object") return res.data;
+const raw = (typeof res.data === "string" ? res.data : "") || res.content || res.body || res.text || "";
+if (raw && typeof raw === "string") { try { return JSON.parse(raw); } catch (e) {} }
+if (res.json && typeof res.json === "object") return res.json;
+return null;
+}
+function respRaw(res) {
+if (!res) return "";
+if (typeof res.content === "string") return res.content;
+if (typeof res.body === "string") return res.body;
+if (typeof res.text === "string") return res.text;
+if (typeof res.data === "string") return res.data;
+try { return JSON.stringify(res.data || res); } catch (e) { return ""; }
+}
+function pickNum(j, keys) { for (let i = 0; i < keys.length; i++) { const v = j[keys[i]]; if (v !== undefined && v !== null && v !== "" && !isNaN(Number(v))) return Number(v); } return null; }
+function pickVal(j, keys) { for (let i = 0; i < keys.length; i++) { const v = j[keys[i]]; if (v !== undefined && v !== null && v !== "") return v; } return undefined; }
 async function callApi(url) {
 try {
 const res = await HTTP.get(url, { timeout: 20000 });
-if (!res || !res.ok) return { ok: false, likes: 0, err: "HTTP " + (res ? res.status : "?"), raw: (res && res.content ? String(res.content).slice(0, 300) : "") };
-const j = (res.isJson && res.data) ? res.data : null;
-if (j) return { ok: j.success !== false, likes: Number(j.likesGiven) || 0, before: j.likesBefore, after: j.likesAfter, uid: j.uid, nick: j.playerNickname, raw: String(res.content || "").slice(0, 300) };
-return { ok: true, likes: 0, raw: String(res.content || "").slice(0, 300) };
+const raw = respRaw(res).slice(0, 400);
+if (res && res.ok === false) return { ok: false, likes: 0, err: "HTTP " + (res.status || "?"), raw: raw };
+const j = respJson(res);
+if (j) {
+const likes = pickNum(j, ["likesGiven", "likes_given", "likeGiven", "givenLikes", "added", "likesAdded", "likes"]);
+const before = pickNum(j, ["likesBefore", "likes_before", "beforeLikes", "before"]);
+const after = pickNum(j, ["likesAfter", "likes_after", "afterLikes", "after"]);
+const okFlag = (j.success === false || j.status === false || j.status === "error") ? false : true;
+return {
+ok: okFlag,
+likes: (likes != null ? likes : (before != null && after != null ? after - before : 0)),
+before: before, after: after,
+uid: pickVal(j, ["uid", "player_id", "playerId", "id"]),
+nick: pickVal(j, ["playerNickname", "nickname", "nick", "name", "playerName"]),
+raw: raw
+};
+}
+return { ok: true, likes: 0, raw: raw };
 } catch (e) { return { ok: false, likes: 0, err: String((e && e.message) || e).slice(0, 200) }; }
 }
 function apiResultText(prefix, r) {
@@ -215,6 +247,7 @@ let t = prefix + " ✅\n👍 Likes diye: <b>" + (r.likes || 0) + "</b>";
 if (r.nick) t += "\n🎮 " + esc(r.nick);
 if (r.uid) t += "\n🆔 " + esc(r.uid);
 if (r.before != null && r.after != null) t += "\n📈 " + r.before + " → " + r.after;
+if ((r.likes || 0) === 0 && r.raw) t += "\n\n<i>Response (debug):</i>\n<code>" + esc(String(r.raw).slice(0, 300)) + "</code>";
 return t;
 }
 function apiHistoryText(api) {
