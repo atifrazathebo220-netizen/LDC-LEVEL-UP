@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v4";
+const VER = "LC v5";
 const TZ_OFFSET_MIN = 300;
 const MAX_MSGS = 30;
 const MAX_HIST = 60;
@@ -127,19 +127,31 @@ scheds.push(d); await setScheds(scheds); await setDraft(null); await setState(ui
 await armTick(true);
 await send(chatId, "✅ <b>Message schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) + "\n\n🧪 Test se abhi aazma sakte hain.", MENU);
 }
+function normalizeUrl(s) {
+let u = String(s || "").trim();
+u = u.replace(/​|‌|‍/g, "");
+u = u.replace(/\s*\[\s*dot\s*\]\s*/gi, ".");
+u = u.replace(/\s*\(\s*dot\s*\)\s*/gi, ".");
+u = u.replace(/\s+dot\s+/gi, ".");
+u = u.replace(/\[\s*\.\s*\]/g, ".").replace(/\(\s*\.\s*\)/g, ".");
+u = u.replace(/^\s*h(?:xx|tt)ps?\s*:\s*\/\s*\//i, function (m) { return /s/i.test(m) ? "https://" : "http://"; });
+u = u.replace(/\s+/g, "");
+if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+return u;
+}
 async function apiStart(chatId, uid, editId) {
 await setADraft({ url: "", time: "", days: 1, editId: editId || null });
 await setState(uid, "a_url");
-await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n(https:// se shuru, jo likes deta hai.)", WIZ_KB);
+await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n\n⚠️ <b>Zaroori:</b> URL me har <b>dot (.)</b> ki jagah <b>[.]</b> likhein, taake Telegram use khud na khole (warna API abhi call ho jati hai).\n\nMisaal:\n<code>https://api[.]site[.]com/like?uid=123</code>\n\nBot khud theek URL bana lega.", WIZ_KB);
 }
 async function apiText(chatId, uid, st, text) {
 const d = await getADraft();
 if (!d) { await setState(uid, ""); return panel(chatId); }
 if (st === "a_url") {
-const u = text.trim();
-if (!/^https?:\/\//i.test(u)) return send(chatId, "URL <code>https://</code> se shuru honi chahiye. Dobara paste karein:", WIZ_KB);
+const u = normalizeUrl(text);
+if (!/^https?:\/\/[^\s.]+\.[^\s]+/i.test(u)) return send(chatId, "URL theek nahi lagi. Dobara bhejein — har dot ki jagah <b>[.]</b> likhein:\n<code>https://api[.]site[.]com/like?uid=123</code>", WIZ_KB);
 d.url = u; await setADraft(d); await setState(uid, "a_time");
-return send(chatId, "2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+return send(chatId, "✅ URL mil gayi:\n<code>" + esc(u) + "</code>\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
 }
 if (st === "a_time") {
 const hm = parseTime(text);

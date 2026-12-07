@@ -7,7 +7,7 @@
 // =====================================================================
 
 const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
-const VER = "LC v4";
+const VER = "LC v5";
 const TZ_OFFSET_MIN = 300;                      // Pakistan time = UTC + 5:00
 const MAX_MSGS = 30;
 const MAX_HIST = 60;                            // ek API ki itni history rakho
@@ -150,19 +150,33 @@ async function wizSave(chatId, uid) {
 }
 
 // ---------- API wizard ----------
+// URL ko "safe" form se asli URL banata hai taake Telegram link-preview na kare (warna API khud call ho jati hai).
+// Samajhta hai: normal URL, bina https:// wali, [.]/(dot)/ dot dots, hxxp, aur beech ki spaces.
+function normalizeUrl(s) {
+  let u = String(s || "").trim();
+  u = u.replace(/​|‌|‍/g, "");          // zero-width hatao
+  u = u.replace(/\s*\[\s*dot\s*\]\s*/gi, ".");         // [dot] -> .
+  u = u.replace(/\s*\(\s*dot\s*\)\s*/gi, ".");         // (dot) -> .
+  u = u.replace(/\s+dot\s+/gi, ".");                   //  dot  -> .
+  u = u.replace(/\[\s*\.\s*\]/g, ".").replace(/\(\s*\.\s*\)/g, "."); // [.] (.) -> .
+  u = u.replace(/^\s*h(?:xx|tt)ps?\s*:\s*\/\s*\//i, function (m) { return /s/i.test(m) ? "https://" : "http://"; });
+  u = u.replace(/\s+/g, "");                            // baaqi spaces hatao
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;     // scheme na ho to laga do
+  return u;
+}
 async function apiStart(chatId, uid, editId) {
   await setADraft({ url: "", time: "", days: 1, editId: editId || null });
   await setState(uid, "a_url");
-  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n(https:// se shuru, jo likes deta hai.)", WIZ_KB);
+  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n\n⚠️ <b>Zaroori:</b> URL me har <b>dot (.)</b> ki jagah <b>[.]</b> likhein, taake Telegram use khud na khole (warna API abhi call ho jati hai).\n\nMisaal:\n<code>https://api[.]site[.]com/like?uid=123</code>\n\nBot khud theek URL bana lega.", WIZ_KB);
 }
 async function apiText(chatId, uid, st, text) {
   const d = await getADraft();
   if (!d) { await setState(uid, ""); return panel(chatId); }
   if (st === "a_url") {
-    const u = text.trim();
-    if (!/^https?:\/\//i.test(u)) return send(chatId, "URL <code>https://</code> se shuru honi chahiye. Dobara paste karein:", WIZ_KB);
+    const u = normalizeUrl(text);
+    if (!/^https?:\/\/[^\s.]+\.[^\s]+/i.test(u)) return send(chatId, "URL theek nahi lagi. Dobara bhejein — har dot ki jagah <b>[.]</b> likhein:\n<code>https://api[.]site[.]com/like?uid=123</code>", WIZ_KB);
     d.url = u; await setADraft(d); await setState(uid, "a_time");
-    return send(chatId, "2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+    return send(chatId, "✅ URL mil gayi:\n<code>" + esc(u) + "</code>\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
   }
   if (st === "a_time") {
     const hm = parseTime(text);
