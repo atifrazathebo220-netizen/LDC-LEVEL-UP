@@ -36,6 +36,10 @@ function parseTime(s) {
   return pad(h) + ":" + pad(min);
 }
 function show12(hm) { const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
+function hmMin(hm) { const p = String(hm || "0:0").split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
+// Agar diya hua time aaj already aa chuka/guzar chuka hai to "today" lauta (aaj skip, kal chale);
+// warna "" (aaj hi future time par chale). Isse save/edit par turant call nahi hoti.
+function firstFireDate(hm) { const now = pkNow(); return (hmMin(pkHM(now)) >= hmMin(hm)) ? pkDate(now) : ""; }
 
 // ---------- buttons ----------
 const B_ADD = "➕ Add Schedule", B_ADDAPI = "🔗 Add API", B_MSGS = "📋 Messages", B_APIS = "🔗 APIs", B_TEST = "🧪 Test";
@@ -136,7 +140,7 @@ async function wizDone(chatId, uid) {
 }
 async function wizSave(chatId, uid) {
   const d = await getDraft(); const scheds = await getScheds();
-  d.id = Date.now(); d.lastDate = ""; d.owner = String(chatId);
+  d.id = Date.now(); d.lastDate = firstFireDate(d.time); d.owner = String(chatId);
   scheds.push(d); await setScheds(scheds); await setDraft(null); await setState(uid, "");
   await armTick(true);
   await send(chatId, "✅ <b>Message schedule ban gaya!</b>\n\n" + schedLine(d, scheds.length - 1) + "\n\n🧪 Test se abhi aazma sakte hain.", MENU);
@@ -175,9 +179,9 @@ async function apiSave(chatId, uid) {
   if (d.editId) {
     api = null; for (let i = 0; i < apis.length; i++) if (apis[i].id === d.editId) api = apis[i];
     if (!api) { await setADraft(null); await setState(uid, ""); return send(chatId, "API nahi mili.", MENU); }
-    api.url = d.url; api.time = d.time; api.days = d.days; api.lastDate = "";
+    api.url = d.url; api.time = d.time; api.days = d.days; api.lastDate = firstFireDate(d.time);
   } else {
-    api = { id: Date.now(), url: d.url, time: d.time, days: d.days, lastDate: "", owner: String(chatId), history: [], total: 0, name: "API " + (apis.length + 1) };
+    api = { id: Date.now(), url: d.url, time: d.time, days: d.days, lastDate: firstFireDate(d.time), owner: String(chatId), history: [], total: 0, name: "API " + (apis.length + 1) };
     apis.push(api);
   }
   await setApis(apis); await setADraft(null); await setState(uid, "");
