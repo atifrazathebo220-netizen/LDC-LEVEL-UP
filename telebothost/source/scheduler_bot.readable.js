@@ -7,7 +7,7 @@
 // =====================================================================
 
 const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
-const VER = "LC v5";
+const VER = "LC v6";
 const TZ_OFFSET_MIN = 300;                      // Pakistan time = UTC + 5:00
 const MAX_MSGS = 30;
 const MAX_HIST = 60;                            // ek API ki itni history rakho
@@ -167,16 +167,27 @@ function normalizeUrl(s) {
 async function apiStart(chatId, uid, editId) {
   await setADraft({ url: "", time: "", days: 1, editId: editId || null });
   await setState(uid, "a_url");
-  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n\n⚠️ <b>Zaroori:</b> URL me har <b>dot (.)</b> ki jagah <b>[.]</b> likhein, taake Telegram use khud na khole (warna API abhi call ho jati hai).\n\nMisaal:\n<code>https://api[.]site[.]com/like?uid=123</code>\n\nBot khud theek URL bana lega.", WIZ_KB);
+  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n\n🔑 <b>Behtareen tareeqa:</b> URL me jahan <b>key</b> aati hai, wahan <code>{KEY}</code> likh do (key khaali chhod do). Phir bot alag se key maangega.\n\nMisaal:\n<code>https://api.site.com/like?uid=123&key={KEY}</code>\n\n(Is tarah URL akeli kaam nahi karti, is liye Telegram khole bhi to koi like waste nahi hoti.)", WIZ_KB);
 }
 async function apiText(chatId, uid, st, text) {
   const d = await getADraft();
   if (!d) { await setState(uid, ""); return panel(chatId); }
   if (st === "a_url") {
     const u = normalizeUrl(text);
-    if (!/^https?:\/\/[^\s.]+\.[^\s]+/i.test(u)) return send(chatId, "URL theek nahi lagi. Dobara bhejein — har dot ki jagah <b>[.]</b> likhein:\n<code>https://api[.]site[.]com/like?uid=123</code>", WIZ_KB);
-    d.url = u; await setADraft(d); await setState(uid, "a_time");
-    return send(chatId, "✅ URL mil gayi:\n<code>" + esc(u) + "</code>\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+    if (!/^https?:\/\/[^\s.]+\.[^\s]+/i.test(u)) return send(chatId, "URL theek nahi lagi. Dobara bhejein (key ki jagah <code>{KEY}</code>):\n<code>https://api.site.com/like?uid=123&key={KEY}</code>", WIZ_KB);
+    d.url = u; await setADraft(d);
+    if (/\{KEY\}/i.test(u)) {
+      await setState(uid, "a_key");
+      return send(chatId, "✅ URL mil gayi.\n\n🔑 Ab <b>KEY</b> paste karein (sirf key, URL nahi). Bot ise <code>{KEY}</code> ki jagah laga dega.", WIZ_KB);
+    }
+    await setState(uid, "a_time");
+    return send(chatId, "✅ URL mil gayi.\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+  }
+  if (st === "a_key") {
+    const key = String(text || "").trim();
+    if (!key) return send(chatId, "Key khaali hai. Key paste karein:", WIZ_KB);
+    d.url = d.url.replace(/\{KEY\}/gi, key); await setADraft(d); await setState(uid, "a_time");
+    return send(chatId, "✅ Key laga di.\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
   }
   if (st === "a_time") {
     const hm = parseTime(text);
