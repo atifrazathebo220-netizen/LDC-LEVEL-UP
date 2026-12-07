@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Profile Likes Bot. TeleBotHost command: *   (sirf OWNERS; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v25";
+const VER = "LC v26";
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
 const HTTP_TIMEOUT_ORDER = 170000;
@@ -247,21 +247,12 @@ async function sendLikeDo(chatId, uid, text) {
   const id = String(text).replace(/\s/g, "");
   if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
   await setState(uid, "");
-  const today = pkDate(pkNow());
-  // safety-net background order (agar live me data na aaye to tick deliver karega)
-  const o = { id: Date.now(), uid: id, target: null, time: "", owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", oneShot: true, firstPending: true, firstTries: 0, history: [] };
-  const orders = await getOrders(); orders.push(o); await setOrders(orders);
-  await armTick(true);
-  try { await Bot.run({ command: "/tick", run_after: 30 }); } catch (e) {}
-  // LIVE: wahin ruk ke poll karo
+  // SIRF live: ek hi baar wahin ruk ke poll. Koi background/dobara-call nahi.
   const lf = await liveFetch(chatId, id);
-  if (lf.ok) {
-    const os = await getOrders(); for (let i = 0; i < os.length; i++) if (os[i].id === o.id) os[i].remove = true;
-    await setOrders(os.filter(function (x) { return !x.remove; }));
-    return send(chatId, tplSent({ uid: id, name: lf.r.name, region: lf.r.region }, lf.r), MENU);
-  }
-  const extra = (lf.r && (lf.r.given || 0) === 0 && lf.r.raw) ? ("\n\n<i>Abhi tak:</i>\n<code>" + esc(String(lf.r.raw).slice(0, 300)) + "</code>") : "";
-  await editMsg(chatId, lf.mid, "⏳ <b>" + esc(id) + "</b> — API thoda slow hai. Result ready hote hi yahin khud aa jayega." + extra + "\n\n(🧪 Test API se abhi bhi check kar sakte hain.)");
+  if (lf.ok) return send(chatId, tplSent({ uid: id, name: lf.r.name, region: lf.r.region }, lf.r), MENU);
+  const extra = (lf.r && (lf.r.given || 0) === 0 && lf.r.raw) ? ("\n\n<i>Response:</i>\n<code>" + esc(String(lf.r.raw).slice(0, 300)) + "</code>") : "";
+  if (lf.r && lf.r.err) await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(lf.r.err) + extra);
+  else await editMsg(chatId, lf.mid, "⚠️ <b>" + esc(id) + "</b> — data nahi aaya. API / Key / UID check karke dobara 📤 Send Likes karein." + extra);
 }
 
 // ---------- Auto Likes (daily order) ----------
@@ -296,16 +287,16 @@ async function orderText(chatId, uid, st, text) {
 async function orderSave(chatId, uid) {
   const d = await getADraft(); await setADraft(null); await setState(uid, "");
   const today = pkDate(pkNow());
-  const o = { id: Date.now(), uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", firstPending: true, firstTries: 0, history: [] };
+  // firstPending: false — pehli fetch sirf LIVE hogi; background se dobara call nahi. Daily call time par hogi.
+  const o = { id: Date.now(), uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", firstPending: false, firstTries: 0, history: [] };
   const orders = await getOrders(); orders.push(o); await setOrders(orders);
   await armTick(true);
-  try { await Bot.run({ command: "/tick", run_after: 30 }); } catch (e) {}
-  await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</code> · 🎯 " + o.target + " · ⏰ " + show12(o.time) + " PK", MENU);
-  // LIVE: wahin ruk ke first fetch karo
+  await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</code> · 🎯 " + o.target + " · ⏰ " + show12(o.time) + " PK\n<i>Ab rozana " + show12(o.time) + " PK par apne aap call hogi.</i>", MENU);
+  // LIVE: wahin ruk ke pehli fetch
   const lf = await liveFetch(chatId, o.uid);
   if (lf.ok) {
     const os = await getOrders(); let found = null;
-    for (let i = 0; i < os.length; i++) if (os[i].id === o.id) { applyResult(os[i], lf.r, today); os[i].firstPending = false; if (isComplete(os[i])) os[i].status = "completed"; found = os[i]; }
+    for (let i = 0; i < os.length; i++) if (os[i].id === o.id) { applyResult(os[i], lf.r, today); if (isComplete(os[i])) os[i].status = "completed"; found = os[i]; }
     await setOrders(os);
     if (found) {
       await send(chatId, tplNewOrder(found), MENU);
@@ -314,7 +305,8 @@ async function orderSave(chatId, uid) {
     }
     return;
   }
-  await editMsg(chatId, lf.mid, "⏳ <b>" + esc(o.uid) + "</b> — API thoda slow hai. 🆕 NEW ORDER + ✅ SENT ready hote hi yahin khud aa jayega.");
+  const extra = (lf.r && (lf.r.given || 0) === 0 && lf.r.raw) ? ("\n\n<i>Response:</i>\n<code>" + esc(String(lf.r.raw).slice(0, 300)) + "</code>") : "";
+  await editMsg(chatId, lf.mid, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. Order save hai; agli call rozana <b>" + show12(o.time) + " PK</b> par hogi. (🧪 Test API se abhi check kar sakte hain.)" + extra);
 }
 function orderLine(o, i) {
   const add = o.added || 0;
