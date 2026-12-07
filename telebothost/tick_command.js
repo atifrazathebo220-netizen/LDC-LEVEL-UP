@@ -1,19 +1,24 @@
 // LEGEND CHEATS - TICK command.  TeleBotHost pe command ka naam: tick
 // Isko cron-job.org se HAR 1 MINUTE call karwayein (iska global webhook URL; /url se milta hai).
-// Ye wahi "scheds" + "apis" padhta hai jo * command banata hai (ek hi bot, ek hi db).
+// Ye wahi "scheds" + "orders" + apiUrl/apiKey padhta hai jo * command banata hai.
 const TZ_OFFSET_MIN = 300;
-const MAX_HIST = 60;
+const MAX_HIST = 90;
+const SERVER = "LDC";
+const ADMIN_WA = "https://wa.me/923710340218";
 function pad(n) { return (n < 10 ? "0" : "") + n; }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function numOr(v, d) { return (v == null || isNaN(Number(v))) ? d : Number(v); }
 function pkNow() { return new Date(Date.now() + TZ_OFFSET_MIN * 60000); }
 function pkHM(d) { return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()); }
 function pkDate(d) { return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
-function show12(hm) { const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
+function show12(hm) { const p = String(hm || "0:0").split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
 function hmMin(hm) { const p = String(hm || "0:0").split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
 async function setScheds(a) { await db.bot.set("scheds", a); }
-async function getApis() { return (await db.bot.get("apis", [])) || []; }
-async function setApis(a) { await db.bot.set("apis", a); }
+async function getOrders() { return (await db.bot.get("orders", [])) || []; }
+async function setOrders(a) { await db.bot.set("orders", a); }
+async function getApiUrl() { return (await db.bot.get("apiUrl", "")) || ""; }
+async function getApiKey() { return (await db.bot.get("apiKey", "")) || ""; }
 async function notify(chatId, text) {
   try { const r = await Api.sendMessage({ chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true }); if (!(r && r.ok === false)) return; } catch (e) {}
   try { await Api.sendMessage({ chat_id: chatId, text: String(text).replace(/<[^>]+>/g, "") }); } catch (e) {}
@@ -27,6 +32,17 @@ async function sendBatch(s) {
     } catch (e) { fail++; lastErr = String((e && e.message) || e).slice(0, 150); }
   }
   return { ok: ok, fail: fail, lastErr: lastErr };
+}
+function setParam(url, names, val) {
+  for (let i = 0; i < names.length; i++) { const re = new RegExp("([?&]" + names[i] + "=)[^&#]*", "i"); if (re.test(url)) return url.replace(re, "$1" + encodeURIComponent(val)); }
+  return url + (url.indexOf("?") === -1 ? "?" : "&") + names[0] + "=" + encodeURIComponent(val);
+}
+async function buildUrl(uid) {
+  let u = await getApiUrl(); const key = await getApiKey();
+  u = u.replace(/\{uid\}/gi, encodeURIComponent(uid)).replace(/\{key\}/gi, encodeURIComponent(key));
+  u = setParam(u, ["uid", "player_id", "playerid", "player", "id"], uid);
+  if (key) u = setParam(u, ["key", "apikey", "api_key", "token"], key);
+  return u;
 }
 function respJson(res) {
   if (!res) return null;
@@ -61,48 +77,51 @@ function deepFind(obj, normNames, wantNum, depth) {
   for (const k in obj) { try { const r = deepFind(obj[k], normNames, wantNum, depth + 1); if (r !== undefined) return r; } catch (e) {} }
   return undefined;
 }
-const LIKE_KEYS = ["likesgiven", "likesadded", "givenlikes", "likegiven", "addedlikes", "likesgained", "added", "gained", "likes"];
-const BEFORE_KEYS = ["likesbefore", "beforelikes", "before"];
-const AFTER_KEYS = ["likesafter", "afterlikes", "after"];
-const UID_KEYS = ["uid", "playerid", "playeruid", "id"];
-const NICK_KEYS = ["playernickname", "nickname", "nick", "playername", "name"];
-function urlUid(url) { const m = String(url || "").match(/[?&](?:uid|player_id|playerid|playeruid|id)=([^&#]+)/i); return m ? decodeURIComponent(m[1]) : ""; }
-async function callApi(url) {
+const GIVEN_KEYS = ["given", "likesgiven", "givenlikes", "likesadded", "addedlikes", "likegiven", "added", "gained", "likes"];
+const BEFORE_KEYS = ["before", "likesbefore", "beforelikes"];
+const AFTER_KEYS = ["after", "likesafter", "afterlikes"];
+const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
+const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
+async function callRes(url) {
   try {
-    const res = await HTTP.get(url, { timeout: 20000 });
-    const raw = respRaw(res).slice(0, 1200);
-    if (res && res.ok === false) return { ok: false, likes: 0, err: "HTTP " + (res.status || "?"), raw: raw };
+    const res = await HTTP.get(url, { timeout: 25000 });
+    const raw = respRaw(res).slice(0, 1500);
+    if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
-    if (j) {
-      let likes = deepFind(j, LIKE_KEYS, true, 0);
-      const before = deepFind(j, BEFORE_KEYS, true, 0);
-      const after = deepFind(j, AFTER_KEYS, true, 0);
-      if (likes == null && before != null && after != null) likes = after - before;
-      const okFlag = (j.success === false || j.status === false || j.status === "error") ? false : true;
-      return {
-        ok: okFlag,
-        likes: (likes != null ? likes : 0),
-        before: (before != null ? before : undefined),
-        after: (after != null ? after : undefined),
-        uid: deepFind(j, UID_KEYS, false, 0) || urlUid(url),
-        nick: deepFind(j, NICK_KEYS, false, 0),
-        raw: raw
-      };
-    }
-    return { ok: true, likes: 0, raw: raw };
-  } catch (e) { return { ok: false, likes: 0, err: String((e && e.message) || e).slice(0, 200) }; }
+    if (!j) return { ok: true, given: 0, raw: raw };
+    let given = deepFind(j, GIVEN_KEYS, true, 0);
+    const before = deepFind(j, BEFORE_KEYS, true, 0);
+    const after = deepFind(j, AFTER_KEYS, true, 0);
+    if ((given == null) && before != null && after != null) given = after - before;
+    const okFlag = (j.success === false || j.status === false || j.status === "error") ? false : true;
+    return { ok: okFlag, given: numOr(given, 0), before: (before != null ? before : undefined), after: (after != null ? after : undefined), name: deepFind(j, NAME_KEYS, false, 0), region: deepFind(j, REGION_KEYS, false, 0), raw: raw };
+  } catch (e) { return { ok: false, given: 0, err: String((e && e.message) || e).slice(0, 200) }; }
 }
-function apiResultText(prefix, r) {
-  let t;
-  if (!r.ok && !r.likes) { t = prefix + " ❌ fail"; if (r.err) t += "\nWajah: <code>" + esc(r.err) + "</code>"; }
-  else {
-    t = prefix + " ✅\n👍 Likes add hue: <b>" + (r.likes || 0) + "</b>";
-    if (r.nick) t += "\n🎮 " + esc(r.nick);
-    if (r.uid) t += "\n🆔 " + esc(r.uid);
-    if (r.before != null && r.after != null) t += "\n📈 " + r.before + " → " + r.after;
-  }
-  if (r.raw) t += "\n\n<i>Poora response:</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
+function tplSent(o, r) {
+  return "✅𝗦𝗘𝗡𝗧 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬 🎁\n✅ ɴᴀᴍᴇ: " + esc(o.name || "—") + "\n🆔 ᴜɪᴅ: " + esc(o.uid) + "\n🌍 ʀᴇɢɪᴏɴ: " + esc(o.region || "—") + "\n❄️ ʙᴇғᴏʀᴇ: " + (r.before != null ? r.before : "—") + "\n🧩 ɢɪᴠᴇɴ: " + (r.given || 0) + "\n🍁 ᴀғᴛᴇʀ: " + (r.after != null ? r.after : "—") + "\n❤️‍🩹 𝐎ᴡɴᴇʀ: @LEGEND CHEATS";
+}
+function targetAdd(o) { return (o.target != null && o.startLikes != null) ? (o.target - o.startLikes) : o.target; }
+function tplCompleted(o) {
+  const add = o.added || 0;
+  const extra = (o.current != null && o.target != null && o.current > o.target) ? (o.current - o.target) : 0;
+  let t = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒 : 𝐋𝐈𝐊𝐄𝐒\n\n🎉 𝗢𝗥𝗗𝗘𝗥 𝗖𝗢𝗠𝗣𝗟𝗘𝗧𝗘𝗗 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬! ✅\n\n━━━━━━━━━━━━━━━━━━\n\n👤 𝗣𝗹𝗮𝘆𝗲𝗿 𝗡𝗮𝗺𝗲: \"" + esc(o.name || "—") + "\"\n🆔 𝗣𝗹𝗮𝘆𝗲𝗿 𝗨𝗜𝗗: \"" + esc(o.uid) + "\"\n🌍 𝗥𝗲𝗴𝗶𝗼𝗻: \"" + esc(o.region || "—") + "\"\n↩️ 𝗢𝗿𝗱𝗲𝗿 𝗦𝘁𝗮𝗿𝘁𝗲𝗱 𝗙𝗿𝗼𝗺: \"" + (o.startLikes != null ? o.startLikes : "—") + " Likes\"\n🎯 𝗢𝗿𝗱𝗲𝗿 𝗧𝗮𝗿𝗴𝗲𝘁: \"" + o.target + "\"\n🏆 𝗧𝗮𝗿𝗴𝗲𝘁 𝗟𝗶𝗸𝗲𝘀: \"" + targetAdd(o) + "\"\n↪️ 𝗙𝗶𝗻𝗮𝗹 𝗟𝗶𝗸𝗲𝘀: \"" + (o.current != null ? o.current : "—") + "\"\n❤️ 𝗧𝗼𝘁𝗮𝗹 𝗟𝗶𝗸𝗲𝘀 𝗔𝗱𝗱𝗲𝗱: \"+" + add + "\"\n🎁 𝗘𝘅𝘁𝗿𝗮 𝗟𝗶𝗸𝗲𝘀: \"" + extra + "\"\n📌 𝗦𝘁𝗮𝘁𝘂𝘀: \"Completed Successfully ✅\"\n\n━━━━━━━━━━━━━━━━━━\n\n";
+  if (extra > 0) t += "🔥 𝗘𝗫𝗧𝗥𝗔 𝗕𝗢𝗡𝗨𝗦 𝗟𝗜𝗞𝗘𝗦 𝗗𝗘𝗟𝗜𝗩𝗘𝗥𝗘𝗗! 🔥\n\n";
+  t += "📞 𝗔𝗱𝗺𝗶𝗻 𝗖𝗼𝗻𝘁𝗮𝗰𝘁:\n\n👉🏻 " + ADMIN_WA;
   return t;
+}
+function isComplete(o) { return (o.target != null && o.current != null && o.current >= o.target); }
+async function runOrder(o, today) {
+  const url = await buildUrl(o.uid);
+  const r = await callRes(url);
+  o.history = o.history || [];
+  o.history.push({ date: today, given: r.given || 0, before: r.before, after: r.after, ok: r.ok, err: r.err });
+  if (o.history.length > MAX_HIST) o.history = o.history.slice(-MAX_HIST);
+  if (r.name) o.name = r.name;
+  if (r.region) o.region = r.region;
+  if (o.startLikes == null) o.startLikes = (r.before != null ? r.before : (r.after != null ? (r.after - (r.given || 0)) : null));
+  if (r.after != null) o.current = r.after; else o.current = numOr(o.current, numOr(o.startLikes, 0)) + (r.given || 0);
+  o.added = (o.added || 0) + (r.given || 0);
+  return r;
 }
 async function tick() {
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
@@ -124,26 +143,21 @@ async function tick() {
   }
   if (ch) await setScheds(scheds);
 
-  // APIs: ek hi time par jitni bhi due hain, sab ek SAATH (parallel) call hongi
-  const apis = await getApis(); const dueApis = [];
-  for (let i = 0; i < apis.length; i++) {
-    const api = apis[i];
-    if ((api.days || 0) <= 0) continue;
-    if (api.lastDate !== today && hmMin(hm) >= hmMin(api.time)) {
-      api.lastDate = today; api.days = (api.days || 1) - 1; dueApis.push(api);
-    }
+  // orders: same time waale sab ek SAATH (parallel)
+  const orders = await getOrders(); const due = [];
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.status === "completed") continue;
+    if (o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) { o.lastDate = today; due.push(o); }
   }
-  if (dueApis.length) {
-    await setApis(apis); // pehle reserve (dobara fire na ho), phir sab parallel
-    await Promise.all(dueApis.map(async function (api) {
-      const r = await callApi(api.url);
-      api.history = api.history || [];
-      api.history.push({ date: today, time: hm, ok: r.ok, likes: r.likes || 0, before: r.before, after: r.after, uid: r.uid, nick: r.nick, err: r.err });
-      if (api.history.length > MAX_HIST) api.history = api.history.slice(-MAX_HIST);
-      api.total = (api.total || 0) + (r.likes || 0);
-      if (api.owner) await notify(api.owner, apiResultText("🔗 " + esc(api.name || "API") + " @ " + show12(hm) + " (" + api.days + " din baaqi)", r));
+  if (due.length) {
+    await setOrders(orders); // reserve
+    await Promise.all(due.map(async function (o) {
+      const r = await runOrder(o, today);
+      if (o.owner) await notify(o.owner, tplSent(o, r));
+      if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
     }));
-    await setApis(apis); // results save
+    await setOrders(orders); // save
   }
 }
 await tick();
