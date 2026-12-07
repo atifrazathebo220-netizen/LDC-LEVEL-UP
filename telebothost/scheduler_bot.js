@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v11";
+const VER = "LC v12";
 const API_URLS = [
 "", "", "", "", "", "", "", "", "", "",
 "", "", "", "", "", "", "", "", "", "",
@@ -353,7 +353,7 @@ const scheds = await getScheds(); let ch = false;
 for (let i = 0; i < scheds.length; i++) {
 const s = scheds[i];
 if ((s.days || 0) <= 0) continue;
-if (s.time === hm && s.lastDate !== today) {
+if (s.lastDate !== today && hmMin(hm) >= hmMin(s.time)) {
 s.lastDate = today; s.days = (s.days || 1) - 1; ch = true; await setScheds(scheds);
 const r = await sendBatch(s);
 if (s.owner) { try {
@@ -368,7 +368,7 @@ const apis = await getApis(); let ach = false;
 for (let i = 0; i < apis.length; i++) {
 const api = apis[i];
 if ((api.days || 0) <= 0) continue;
-if (api.time === hm && api.lastDate !== today) {
+if (api.lastDate !== today && hmMin(hm) >= hmMin(api.time)) {
 api.lastDate = today; api.days = (api.days || 1) - 1; ach = true; await setApis(apis);
 const r = await callApi(api.url);
 api.history = api.history || [];

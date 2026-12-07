@@ -7,7 +7,7 @@
 // =====================================================================
 
 const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
-const VER = "LC v11";
+const VER = "LC v12";
 // ============================================================================
 //  APNI API URLs YAHAN DAALEIN (TeleBotHost code editor me — Telegram me KABHI nahi).
 //  Jis number ke saamne URL daaloge, Telegram me "🔗 Add API" me WAHI number chunna.
@@ -402,7 +402,7 @@ async function tick() {
   for (let i = 0; i < scheds.length; i++) {
     const s = scheds[i];
     if ((s.days || 0) <= 0) continue;
-    if (s.time === hm && s.lastDate !== today) {
+    if (s.lastDate !== today && hmMin(hm) >= hmMin(s.time)) {
       s.lastDate = today; s.days = (s.days || 1) - 1; ch = true; await setScheds(scheds);
       const r = await sendBatch(s);
       if (s.owner) { try {
@@ -419,7 +419,7 @@ async function tick() {
   for (let i = 0; i < apis.length; i++) {
     const api = apis[i];
     if ((api.days || 0) <= 0) continue;
-    if (api.time === hm && api.lastDate !== today) {
+    if (api.lastDate !== today && hmMin(hm) >= hmMin(api.time)) {
       api.lastDate = today; api.days = (api.days || 1) - 1; ach = true; await setApis(apis);
       const r = await callApi(api.url);
       api.history = api.history || [];

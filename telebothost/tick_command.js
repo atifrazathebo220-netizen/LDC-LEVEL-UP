@@ -9,6 +9,7 @@ function pkNow() { return new Date(Date.now() + TZ_OFFSET_MIN * 60000); }
 function pkHM(d) { return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()); }
 function pkDate(d) { return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
 function show12(hm) { const p = hm.split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
+function hmMin(hm) { const p = String(hm || "0:0").split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
 async function getScheds() { return (await db.bot.get("scheds", [])) || []; }
 async function setScheds(a) { await db.bot.set("scheds", a); }
 async function getApis() { return (await db.bot.get("apis", [])) || []; }
@@ -107,7 +108,7 @@ async function tick() {
   for (let i = 0; i < scheds.length; i++) {
     const s = scheds[i];
     if ((s.days || 0) <= 0) continue;
-    if (s.time === hm && s.lastDate !== today) {
+    if (s.lastDate !== today && hmMin(hm) >= hmMin(s.time)) {
       s.lastDate = today; s.days = (s.days || 1) - 1; ch = true; await setScheds(scheds);
       const r = await sendBatch(s);
       if (s.owner) { try {
@@ -124,7 +125,7 @@ async function tick() {
   for (let i = 0; i < apis.length; i++) {
     const api = apis[i];
     if ((api.days || 0) <= 0) continue;
-    if (api.time === hm && api.lastDate !== today) {
+    if (api.lastDate !== today && hmMin(hm) >= hmMin(api.time)) {
       api.lastDate = today; api.days = (api.days || 1) - 1; ach = true; await setApis(apis);
       const r = await callApi(api.url);
       api.history = api.history || [];
