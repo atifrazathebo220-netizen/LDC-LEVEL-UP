@@ -7,7 +7,23 @@
 // =====================================================================
 
 const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
-const VER = "LC v6";
+const VER = "LC v7";
+// ============================================================================
+//  APNI API URLs YAHAN DAALEIN (TeleBotHost code editor me — Telegram me KABHI nahi).
+//  Jis number ke saamne URL daaloge, Telegram me "🔗 Add API" me WAHI number chunna.
+//  Misaal: pehli API ke liye niche pehli "" ki jagah ye likhein:
+//    "https://api.site.com/like?uid=123&key=abc"
+//  Khaali "" waale slots list me nahi aayenge.
+// ============================================================================
+const API_URLS = [
+  "", "", "", "", "", "", "", "", "", "",   //  1 - 10
+  "", "", "", "", "", "", "", "", "", "",   // 11 - 20
+  "", "", "", "", "", "", "", "", "", "",   // 21 - 30
+  "", "", "", "", "", "", "", "", "", "",   // 31 - 40
+  "", "", "", "", "", "", "", "", "", ""    // 41 - 50
+];
+function slotUrl(i) { return String((API_URLS[i] == null ? "" : API_URLS[i])).trim(); }
+function filledSlots() { const a = []; for (let i = 0; i < API_URLS.length; i++) if (slotUrl(i)) a.push(i); return a; }
 const TZ_OFFSET_MIN = 300;                      // Pakistan time = UTC + 5:00
 const MAX_MSGS = 30;
 const MAX_HIST = 60;                            // ek API ki itni history rakho
@@ -164,30 +180,29 @@ function normalizeUrl(s) {
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;     // scheme na ho to laga do
   return u;
 }
+function slotsListText() {
+  const fs = filledSlots();
+  if (!fs.length) return "";
+  let t = "";
+  for (let k = 0; k < fs.length; k++) t += "• <b>" + (fs[k] + 1) + "</b> — API " + (fs[k] + 1) + "\n";
+  return t;
+}
 async function apiStart(chatId, uid, editId) {
-  await setADraft({ url: "", time: "", days: 1, editId: editId || null });
-  await setState(uid, "a_url");
-  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>API endpoint (URL)</b> paste karein.\n\n🔑 <b>Behtareen tareeqa:</b> URL me jahan <b>key</b> aati hai, wahan <code>{KEY}</code> likh do (key khaali chhod do). Phir bot alag se key maangega.\n\nMisaal:\n<code>https://api.site.com/like?uid=123&key={KEY}</code>\n\n(Is tarah URL akeli kaam nahi karti, is liye Telegram khole bhi to koi like waste nahi hoti.)", WIZ_KB);
+  const fs = filledSlots();
+  if (!fs.length) return send(chatId, "⚠️ Abhi code me koi API URL nahi daali.\n\nTeleBotHost → <code>*</code> command → <b>API_URLS</b> list me kisi slot ki \"\" ki jagah apni URL daalein → Save. Phir yahan 🔗 Add API karein.", API_MENU);
+  await setADraft({ slot: -1, url: "", time: "", days: 1, editId: editId || null });
+  await setState(uid, "a_slot");
+  await send(chatId, (editId ? "✏️ <b>API Edit</b>" : "🔗 <b>Nayi API</b>") + "\n\n1) <b>Kaunsa API slot?</b> Number bhejein:\n\n" + slotsListText() + "\n(Ye wahi number hai jo aapne code ki API_URLS list me bhara. URL yahan type nahi karni — wo code me hai, Telegram ko pata nahi chalega.)", WIZ_KB);
 }
 async function apiText(chatId, uid, st, text) {
   const d = await getADraft();
   if (!d) { await setState(uid, ""); return panel(chatId); }
-  if (st === "a_url") {
-    const u = normalizeUrl(text);
-    if (!/^https?:\/\/[^\s.]+\.[^\s]+/i.test(u)) return send(chatId, "URL theek nahi lagi. Dobara bhejein (key ki jagah <code>{KEY}</code>):\n<code>https://api.site.com/like?uid=123&key={KEY}</code>", WIZ_KB);
-    d.url = u; await setADraft(d);
-    if (/\{KEY\}/i.test(u)) {
-      await setState(uid, "a_key");
-      return send(chatId, "✅ URL mil gayi.\n\n🔑 Ab <b>KEY</b> paste karein (sirf key, URL nahi). Bot ise <code>{KEY}</code> ki jagah laga dega.", WIZ_KB);
-    }
-    await setState(uid, "a_time");
-    return send(chatId, "✅ URL mil gayi.\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
-  }
-  if (st === "a_key") {
-    const key = String(text || "").trim();
-    if (!key) return send(chatId, "Key khaali hai. Key paste karein:", WIZ_KB);
-    d.url = d.url.replace(/\{KEY\}/gi, key); await setADraft(d); await setState(uid, "a_time");
-    return send(chatId, "✅ Key laga di.\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
+  if (st === "a_slot") {
+    const n = parseInt(String(text).trim(), 10);
+    const idx = n - 1;
+    if (!(idx >= 0 && idx < API_URLS.length) || !slotUrl(idx)) return send(chatId, "Us number par koi API URL nahi. In me se number bhejein:\n\n" + slotsListText(), WIZ_KB);
+    d.slot = idx; d.url = slotUrl(idx); await setADraft(d); await setState(uid, "a_time");
+    return send(chatId, "✅ Slot <b>" + n + "</b> (API " + n + ") chun liya.\n\n2) <b>Kitne baje</b> chalani hai? (PK) Jaise: <code>2:30 PM</code> ya <code>14:30</code>", WIZ_KB);
   }
   if (st === "a_time") {
     const hm = parseTime(text);
@@ -207,9 +222,9 @@ async function apiSave(chatId, uid) {
   if (d.editId) {
     api = null; for (let i = 0; i < apis.length; i++) if (apis[i].id === d.editId) api = apis[i];
     if (!api) { await setADraft(null); await setState(uid, ""); return send(chatId, "API nahi mili.", MENU); }
-    api.url = d.url; api.time = d.time; api.days = d.days; api.lastDate = firstFireDate(d.time);
+    api.url = d.url; api.slot = d.slot; api.time = d.time; api.days = d.days; api.lastDate = firstFireDate(d.time); api.name = "API " + (d.slot + 1);
   } else {
-    api = { id: Date.now(), url: d.url, time: d.time, days: d.days, lastDate: firstFireDate(d.time), owner: String(chatId), history: [], total: 0, name: "API " + (apis.length + 1) };
+    api = { id: Date.now(), slot: d.slot, url: d.url, time: d.time, days: d.days, lastDate: firstFireDate(d.time), owner: String(chatId), history: [], total: 0, name: "API " + (d.slot + 1) };
     apis.push(api);
   }
   await setApis(apis); await setADraft(null); await setState(uid, "");
