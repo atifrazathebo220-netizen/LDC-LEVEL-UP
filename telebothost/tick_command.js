@@ -2,6 +2,7 @@
 // Isko cron-job.org se HAR 1 MINUTE call karwayein (iska global webhook URL; /url se milta hai).
 // Ye wahi "scheds" + "orders" + apiUrl/apiKey padhta hai jo * command banata hai.
 const TZ_OFFSET_MIN = 300;
+const HTTP_TIMEOUT = 30000;
 const MAX_HIST = 90;
 const SERVER = "LDC";
 const ADMIN_WA = "https://wa.me/923710340218";
@@ -86,7 +87,7 @@ const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
 async function callRes(url) {
   try {
-    const res = await HTTP.get(url, { timeout: 185000 });
+    const res = await HTTP.get(url, { timeout: HTTP_TIMEOUT });
     const raw = respRaw(res).slice(0, 1500);
     if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
@@ -134,6 +135,7 @@ function isComplete(o) { return (o.target != null && o.current != null && o.curr
 async function runOrder(o, today) {
   const url = await buildUrl(o.uid);
   const r = await callRes(url);
+  if (!gotData(r)) return r;
   o.history = o.history || [];
   o.history.push({ date: today, given: r.given || 0, before: r.before, after: r.after, ok: r.ok, err: r.err });
   if (o.history.length > MAX_HIST) o.history = o.history.slice(-MAX_HIST);
@@ -164,24 +166,35 @@ async function tick() {
   }
   if (ch) await setScheds(scheds);
 
-  // orders: firstPending = pehli call ka retry; phir same time waale sab ek SAATH (parallel)
-  const orders = await getOrders(); const due = [];
+  // orders: pending calls (pehli call + daily) chhoti call + retry se poll (parallel)
+  const orders = await getOrders(); let och = false;
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
-    if (o.firstPending) { if ((o.firstTries || 0) < 12) due.push({ o: o, first: true }); else o.firstPending = false; continue; }
-    if (o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) { o.lastDate = today; due.push({ o: o, first: false }); }
+    if (!o.firstPending && !o.pending && o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) {
+      o.lastDate = today; o.pending = true; o.pendingTries = 0; och = true;
+    }
   }
+  const due = [];
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.status === "completed") continue;
+    if (o.firstPending && (o.firstTries || 0) < 12) due.push({ o: o, first: true });
+    else if (o.pending && (o.pendingTries || 0) < 12) due.push({ o: o, first: false });
+  }
+  if (och || due.length) await setOrders(orders);
   if (due.length) {
-    await setOrders(orders); // reserve
     await Promise.all(due.map(async function (d2) {
       const o = d2.o; const r = await runOrder(o, today);
-      if (d2.first) {
-        o.firstTries = (o.firstTries || 0) + 1;
-        if (gotData(r)) { o.firstPending = false; if (o.owner) { await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); } }
-        else if (o.firstTries >= 12) { o.firstPending = false; if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code> ki pehli call se data nahi mila. 🧪 Test UID se dekhein ya API/Key check karein."); }
-      } else { if (o.owner) await notify(o.owner, tplSent(o, r)); }
-      if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
+      if (d2.first) o.firstTries = (o.firstTries || 0) + 1; else o.pendingTries = (o.pendingTries || 0) + 1;
+      if (gotData(r)) {
+        o.firstPending = false; o.pending = false;
+        if (o.owner) { if (d2.first) await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); }
+        if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
+      } else {
+        const tries = d2.first ? o.firstTries : o.pendingTries;
+        if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test UID / API-Key check karein."); }
+      }
     }));
     await setOrders(orders); // save
   }
