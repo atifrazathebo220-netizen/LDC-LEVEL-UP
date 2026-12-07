@@ -52,8 +52,10 @@ return "<b>" + (i + 1) + ".</b> → <code>" + esc(s.target) + "</code>\n   ⏰ "
 }
 function shortUrl(u) { u = String(u || ""); return u.length > 48 ? u.slice(0, 45) + "..." : u; }
 function todayLikes(api, today) { let t = 0; const h = api.history || []; for (let i = 0; i < h.length; i++) if (h[i].date === today) t += (h[i].likes || 0); return t; }
+function lastUid(api) { const h = api.history || []; for (let i = h.length - 1; i >= 0; i--) if (h[i] && h[i].uid) return String(h[i].uid); return ""; }
 function apiLine(api, i, today) {
-return "<b>" + (i + 1) + ".</b> " + esc(api.name || ("API " + (i + 1))) + "\n   ⏰ " + show12(api.time) + " PK · " + api.days + " din baaqi\n   👍 Aaj: " + todayLikes(api, today) + " · Total: " + (api.total || 0) + "\n   <code>" + esc(shortUrl(api.url)) + "</code>";
+const uid = lastUid(api);
+return "<b>" + (i + 1) + ".</b> " + esc(api.name || ("API " + (i + 1))) + "\n   ⏰ " + show12(api.time) + " PK · " + api.days + " din baaqi\n   👍 Aaj: " + todayLikes(api, today) + " · Total: " + (api.total || 0) + "\n   🆔 UID: <code>" + (uid ? esc(uid) : "— (abhi run nahi hua)") + "</code>";
 }
 async function panel(chatId) {
 const scheds = await getScheds(); const apis = await getApis();
@@ -184,8 +186,9 @@ return t;
 }
 function apiHistoryText(api) {
 const today = pkDate(pkNow());
+const uid = lastUid(api);
 let t = "📊 <b>" + esc(api.name || "API") + "</b>\n⏰ " + show12(api.time) + " PK · " + api.days + " din baaqi\n" +
-"👍 Aaj: <b>" + todayLikes(api, today) + "</b> · Total: <b>" + (api.total || 0) + "</b>\n<code>" + esc(shortUrl(api.url)) + "</code>\n\n<b>History:</b>\n";
+"👍 Aaj: <b>" + todayLikes(api, today) + "</b> · Total: <b>" + (api.total || 0) + "</b>\n🆔 UID: <code>" + (uid ? esc(uid) : "— (abhi run nahi hua)") + "</code>\n\n<b>History:</b>\n";
 const h = (api.history || []).slice(-12).reverse();
 if (!h.length) { t += "(abhi koi run nahi — time aane par bharega)"; return t; }
 for (let i = 0; i < h.length; i++) {
