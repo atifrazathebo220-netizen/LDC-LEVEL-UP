@@ -189,14 +189,16 @@ async function tick() {
       if (d2.first) o.firstTries = (o.firstTries || 0) + 1; else o.pendingTries = (o.pendingTries || 0) + 1;
       if (gotData(r)) {
         o.firstPending = false; o.pending = false;
+        if (o.oneShot) { if (o.owner) await notify(o.owner, tplSent(o, r)); o.remove = true; return; }
         if (o.owner) { if (d2.first) await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); }
         if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
       } else {
         const tries = d2.first ? o.firstTries : o.pendingTries;
-        if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test UID / API-Key check karein."); }
+        if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test / API-Key check karein."); }
       }
     }));
-    await setOrders(orders); // save
+    const left = orders.filter(function (o) { return !o.remove; });
+    await setOrders(left); // save
   }
 
   // casual APIs: same time waale sab ek SAATH

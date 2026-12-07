@@ -1,6 +1,6 @@
 // LEGEND CHEATS - Scheduler Bot. TeleBotHost command: *   (sirf OWNERS chat IDs; /tick har minute chalayein)
 const OWNERS = ["7960731102", "7267155725"];
-const VER = "LC v21";
+const VER = "LC v22";
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
 const MAX_MSGS = 30;
@@ -207,14 +207,13 @@ async function sendLikeDo(chatId, uid, text) {
 const id = String(text).replace(/\s/g, "");
 if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
 await setState(uid, "");
-await send(chatId, "📤 <code>" + esc(id) + "</code> par like bhej raha hoon... (ek baar)");
-const url = await buildUrl(id);
-const r = await callRes(url);
-let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
-if (!gotData(r)) t += "\n\n⏳ Abhi response saaf nahi aaya. Thodi der baad dobara 📤 Send Likes dabao.";
-if ((r.given || 0) === 0 && r.raw) t += "\n\n<i>Response:</i>\n<code>" + esc(String(r.raw).slice(0, 400)) + "</code>";
-if (r.err) t += "\n\n⚠️ <code>" + esc(r.err) + "</code>";
-await send(chatId, t, LIKE_MENU);
+const orders = await getOrders();
+const today = pkDate(pkNow());
+const o = { id: Date.now(), uid: id, target: null, time: "", owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", oneShot: true, firstPending: true, firstTries: 0, history: [] };
+orders.push(o); await setOrders(orders);
+await armTick(true);
+try { await Bot.run({ command: "/tick", run_after: 2 }); } catch (e) {}
+await send(chatId, "📤 <b>Send Likes</b>\n🆔 <code>" + esc(id) + "</code>\n\n⏳ Background me like lagayi ja rahi hai. ✅ SENT result <b>1–3 min</b> me khud aa jayega. Intezaar karein.", LIKE_MENU);
 }
 async function orderText(chatId, uid, st, text) {
 const d = await getADraft();
@@ -515,14 +514,16 @@ const o = d2.o; const r = await runOrder(o, today);
 if (d2.first) o.firstTries = (o.firstTries || 0) + 1; else o.pendingTries = (o.pendingTries || 0) + 1;
 if (gotData(r)) {
 o.firstPending = false; o.pending = false;
+if (o.oneShot) { if (o.owner) await notify(o.owner, tplSent(o, r)); o.remove = true; return; }
 if (o.owner) { if (d2.first) await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); }
 if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
 } else {
 const tries = d2.first ? o.firstTries : o.pendingTries;
-if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test UID / API-Key check karein."); }
+if (tries >= 12) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi mila. 🧪 Test / API-Key check karein."); }
 }
 }));
-await setOrders(orders);
+const left = orders.filter(function (o) { return !o.remove; });
+await setOrders(left);
 }
 const capis = await getCapis(); const cdue = [];
 for (let i = 0; i < capis.length; i++) {
