@@ -7,7 +7,7 @@
 // =====================================================================
 
 const OWNERS = ["7960731102", "7267155725"];   // sirf ye chat IDs bot chala sakti hain
-const VER = "LC v12";
+const VER = "LC v13";
 // ============================================================================
 //  APNI API URLs YAHAN DAALEIN (TeleBotHost code editor me — Telegram me KABHI nahi).
 //  Jis number ke saamne URL daaloge, Telegram me "🔗 Add API" me WAHI number chunna.
@@ -330,6 +330,11 @@ function apiHistoryText(api) {
   return t;
 }
 
+// ---------- safe notify (HTML fail ho to plain text se zaroor bheje) ----------
+async function notify(chatId, text) {
+  try { const r = await Api.sendMessage({ chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true }); if (!(r && r.ok === false)) return; } catch (e) {}
+  try { await Api.sendMessage({ chat_id: chatId, text: String(text).replace(/<[^>]+>/g, "") }); } catch (e) {}
+}
 // ---------- Message Test ----------
 async function sendBatch(s) {
   let ok = 0, fail = 0, lastErr = "";
@@ -405,34 +410,36 @@ async function tick() {
     if (s.lastDate !== today && hmMin(hm) >= hmMin(s.time)) {
       s.lastDate = today; s.days = (s.days || 1) - 1; ch = true; await setScheds(scheds);
       const r = await sendBatch(s);
-      if (s.owner) { try {
+      if (s.owner) {
         const note = r.fail === 0 ? "✅ Msg bheja: <code>" + esc(s.target) + "</code> @ " + show12(hm) + " (" + s.days + " din baaqi)"
           : "⚠️ Msg <code>" + esc(s.target) + "</code> — ✔" + r.ok + " ✖" + r.fail + "\n" + esc(r.lastErr);
-        await Api.sendMessage({ chat_id: s.owner, text: note, parse_mode: "HTML" });
-      } catch (e) {} }
+        await notify(s.owner, note);
+      }
     }
   }
   if (ch) await setScheds(scheds);
 
-  // APIs
-  const apis = await getApis(); let ach = false;
+  // APIs: ek hi time par jitni bhi due hain, sab ek SAATH (parallel) call hongi
+  const apis = await getApis(); const dueApis = [];
   for (let i = 0; i < apis.length; i++) {
     const api = apis[i];
     if ((api.days || 0) <= 0) continue;
     if (api.lastDate !== today && hmMin(hm) >= hmMin(api.time)) {
-      api.lastDate = today; api.days = (api.days || 1) - 1; ach = true; await setApis(apis);
+      api.lastDate = today; api.days = (api.days || 1) - 1; dueApis.push(api);
+    }
+  }
+  if (dueApis.length) {
+    await setApis(apis); // pehle reserve (dobara fire na ho), phir sab parallel
+    await Promise.all(dueApis.map(async function (api) {
       const r = await callApi(api.url);
       api.history = api.history || [];
       api.history.push({ date: today, time: hm, ok: r.ok, likes: r.likes || 0, before: r.before, after: r.after, uid: r.uid, nick: r.nick, err: r.err });
       if (api.history.length > MAX_HIST) api.history = api.history.slice(-MAX_HIST);
       api.total = (api.total || 0) + (r.likes || 0);
-      await setApis(apis);
-      if (api.owner) { try {
-        await Api.sendMessage({ chat_id: api.owner, text: apiResultText("🔗 " + esc(api.name || "API") + " @ " + show12(hm) + " (" + api.days + " din baaqi)", r), parse_mode: "HTML" });
-      } catch (e) {} }
-    }
+      if (api.owner) await notify(api.owner, apiResultText("🔗 " + esc(api.name || "API") + " @ " + show12(hm) + " (" + api.days + " din baaqi)", r));
+    }));
+    await setApis(apis); // results save
   }
-  if (ach) await setApis(apis);
 }
 
 // ---------- entry handlers ----------
