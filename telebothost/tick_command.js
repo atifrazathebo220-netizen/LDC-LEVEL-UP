@@ -3,7 +3,10 @@
 // Ye wahi "orders" + apiUrl/apiKey padhta hai jo * command banata hai. (Sirf Profile Likes.)
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
-const HTTP_TIMEOUT_ORDER = 170000;
+const POLL_CALL_TIMEOUT = 9000;
+const TICK_BUDGET_MS = 14000;
+const FIRST_DEADLINE_MS = 12 * 60000;
+const DAILY_DEADLINE_MS = 10 * 60000;
 const MAX_TRIES = 3;
 const MAX_HIST = 90;
 const SERVER = "LDC";
@@ -105,10 +108,7 @@ function tplCompleted(o) {
 }
 function isComplete(o) { return (o.target != null && o.current != null && o.current >= o.target); }
 function gotData(r) { return !!(r && (r.name || (r.given || 0) > 0 || r.before != null || r.after != null)); }
-async function runOrder(o, today) {
-  const url = await buildUrl(o.uid);
-  const r = await callRes(url, HTTP_TIMEOUT_ORDER);
-  if (!gotData(r)) return r;
+function applyResult(o, r, today) {
   o.history = o.history || [];
   o.history.push({ date: today, given: r.given || 0, before: r.before, after: r.after, ok: r.ok, err: r.err });
   if (o.history.length > MAX_HIST) o.history = o.history.slice(-MAX_HIST);
@@ -117,7 +117,29 @@ async function runOrder(o, today) {
   if (o.startLikes == null) o.startLikes = (r.before != null ? r.before : (r.after != null ? (r.after - (r.given || 0)) : null));
   if (r.after != null) o.current = r.after; else o.current = numOr(o.current, numOr(o.startLikes, 0)) + (r.given || 0);
   o.added = (o.added || 0) + (r.given || 0);
-  return r;
+}
+function progressPct(r) {
+  if (!r) return null;
+  const s = String(r.raw || "");
+  const m = s.match(/(\d{1,3})\s*%/);
+  if (m) { const n = parseInt(m[1], 10); if (n >= 0 && n <= 100) return n; }
+  return null;
+}
+async function editMsg(chatId, mid, text) {
+  if (!mid) return;
+  try { await Api.editMessageText({ chat_id: chatId, message_id: mid, text: text, parse_mode: "HTML", disable_web_page_preview: true }); } catch (e) {}
+}
+async function pollBurst(uid, budget, onPct) {
+  const url = await buildUrl(uid);
+  const start = Date.now(); let last = null; let pct = null;
+  while (Date.now() - start < budget) {
+    const r = await callRes(url, POLL_CALL_TIMEOUT);
+    last = r;
+    if (gotData(r)) return { got: true, r: r, pct: pct };
+    const p = progressPct(r);
+    if (p != null) { pct = p; if (onPct) { try { await onPct(p); } catch (e) {} } }
+  }
+  return { got: false, r: last, pct: pct };
 }
 async function hasActive() {
   const a = await getOrders(); for (let i = 0; i < a.length; i++) if (a[i].status !== "completed") return true;
@@ -127,41 +149,57 @@ async function tick() {
   await db.bot.set("lastTick", Date.now());
   if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
-  const orders = await getOrders(); let och = false;
+  const orders = await getOrders(); let changed = false;
+  const nowMs = Date.now();
+  // 1) Daily schedule: time aane par pending ON karo
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
     if (!o.firstPending && !o.pending && o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) {
-      o.lastDate = today; o.pending = true; o.pendingTries = 0; och = true;
+      o.lastDate = today; o.pending = true; o.pendStartMs = nowMs; o.progChat = o.owner; o.progMsg = null; changed = true;
     }
   }
-  const nowMs = Date.now();
+  // 2) Due orders chuno (deadline khatam ho to ruk jao)
   const due = [];
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
-    if (o.inFlight && (nowMs - o.inFlight) < 200000) continue;
-    if (o.firstPending && (o.firstTries || 0) < MAX_TRIES) { o.inFlight = nowMs; due.push({ o: o, first: true }); }
-    else if (o.pending && (o.pendingTries || 0) < MAX_TRIES) { o.inFlight = nowMs; due.push({ o: o, first: false }); }
+    if (o.inFlight && (nowMs - o.inFlight) < 40000) continue;
+    if (o.firstPending) {
+      if (nowMs - (o.firstStartMs || nowMs) > FIRST_DEADLINE_MS) {
+        o.firstPending = false; changed = true;
+        await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. API/Key/UID check karein. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi.");
+      } else { o.inFlight = nowMs; due.push({ o: o, first: true }); }
+    } else if (o.pending) {
+      if (nowMs - (o.pendStartMs || nowMs) > DAILY_DEADLINE_MS) {
+        o.pending = false; changed = true;
+        if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: rozana call me data nahi aaya (API/Key/UID check karein).");
+      } else { o.inFlight = nowMs; due.push({ o: o, first: false }); }
+    }
   }
-  if (och || due.length) await setOrders(orders);
-  if (due.length) {
-    await Promise.all(due.map(async function (d2) {
-      const o = d2.o; const r = await runOrder(o, today);
-      o.inFlight = 0;
-      if (d2.first) o.firstTries = (o.firstTries || 0) + 1; else o.pendingTries = (o.pendingTries || 0) + 1;
-      if (gotData(r)) {
-        o.firstPending = false; o.pending = false;
-        if (o.oneShot) { if (o.owner) await notify(o.owner, tplSent(o, r)); o.remove = true; return; }
-        if (o.owner) { if (d2.first) await notify(o.owner, tplNewOrder(o)); await notify(o.owner, tplSent(o, r)); }
-        if (isComplete(o)) { o.status = "completed"; if (o.owner) await notify(o.owner, tplCompleted(o)); }
-      } else {
-        const tries = d2.first ? o.firstTries : o.pendingTries;
-        if (tries >= MAX_TRIES) { o.firstPending = false; o.pending = false; if (o.oneShot) { o.remove = true; } if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: data nahi aaya (API / Key / UID check karein). 🧪 Test API se dekhein."); }
-      }
-    }));
-    const left = orders.filter(function (o) { return !o.remove; });
-    await setOrders(left);
+  if (changed || due.length) await setOrders(orders);
+  if (!due.length) return;
+  // 3) Poll burst — shared budget, sequential (platform kill limit ke andar)
+  const burstStart = Date.now();
+  for (let k = 0; k < due.length; k++) {
+    const o = due[k].o; const first = due[k].first;
+    o.inFlight = 0;
+    if (Date.now() - burstStart > TICK_BUDGET_MS) continue;
+    const budget = Math.max(8000, TICK_BUDGET_MS - (Date.now() - burstStart));
+    const pr = await pollBurst(o.uid, budget, async function (p) {
+      if (first && o.progChat) await editMsg(o.progChat, o.progMsg, "⏳ <b>" + esc(o.uid) + "</b> process ho raha hai... <b>" + p + "%</b>");
+    });
+    if (pr.got) {
+      applyResult(o, pr.r, today);
+      o.firstPending = false; o.pending = false;
+      // sirf EK result — Completed ya Sent (dono/teeno ek saath nahi)
+      const done = isComplete(o);
+      if (done) o.status = "completed";
+      const resultText = done ? tplCompleted(o) : tplSent(o, pr.r);
+      if (first && o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
+      else if (o.owner) await notify(o.owner, resultText);
+    }
   }
+  await setOrders(orders);
 }
 await tick();
