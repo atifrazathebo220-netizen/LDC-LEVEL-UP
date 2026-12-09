@@ -7,6 +7,8 @@ const POLL_CALL_TIMEOUT = 9000;
 const TICK_BUDGET_MS = 14000;
 const FIRST_DEADLINE_MS = 12 * 60000;
 const DAILY_DEADLINE_MS = 10 * 60000;
+const SELF_ARM_FAST = 10;
+const SELF_ARM_SLOW = 60;
 const MAX_TRIES = 3;
 const MAX_HIST = 90;
 const SERVER = "LDC";
@@ -35,6 +37,7 @@ async function buildUrl(uid) {
   u = u.replace(/\{uid\}/gi, encodeURIComponent(uid)).replace(/\{key\}/gi, encodeURIComponent(key));
   u = setParam(u, ["uid", "player_id", "playerid", "player", "id"], uid);
   if (key) u = setParam(u, ["key", "apikey", "api_key", "token"], key);
+  u = setParam(u, ["region"], "pk"); // region hamesha PK
   return u;
 }
 function respJson(res) {
@@ -145,9 +148,21 @@ async function hasActive() {
   const a = await getOrders(); for (let i = 0; i < a.length; i++) if (a[i].status !== "completed") return true;
   return false;
 }
+async function armNext() {
+  const orders = await getOrders(); const nm = Date.now();
+  let active = false, fast = false;
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.status === "completed") continue;
+    active = true;
+    if (o.firstPending && (nm - (o.firstStartMs || nm)) <= FIRST_DEADLINE_MS) fast = true;
+    if (o.pending && (nm - (o.pendStartMs || nm)) <= DAILY_DEADLINE_MS) fast = true;
+  }
+  if (!active) return;
+  try { await Bot.run({ command: "/tick", run_after: fast ? SELF_ARM_FAST : SELF_ARM_SLOW }); } catch (e) {}
+}
 async function tick() {
   await db.bot.set("lastTick", Date.now());
-  if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
   const orders = await getOrders(); let changed = false;
   const nowMs = Date.now();
@@ -178,7 +193,7 @@ async function tick() {
     }
   }
   if (changed || due.length) await setOrders(orders);
-  if (!due.length) return;
+  if (!due.length) { await armNext(); return; }
   // 3) Poll burst — shared budget, sequential (platform kill limit ke andar)
   const burstStart = Date.now();
   for (let k = 0; k < due.length; k++) {
@@ -201,5 +216,6 @@ async function tick() {
     }
   }
   await setOrders(orders);
+  await armNext();
 }
 await tick();

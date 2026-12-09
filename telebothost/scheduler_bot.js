@@ -8,6 +8,8 @@ const LIVE_BUDGET_MS = 15000;
 const TICK_BUDGET_MS = 14000;
 const FIRST_DEADLINE_MS = 12 * 60000;
 const DAILY_DEADLINE_MS = 10 * 60000;
+const SELF_ARM_FAST = 10;
+const SELF_ARM_SLOW = 60;
 const MAX_TRIES = 3;
 const MAX_HIST = 90;
 const SERVER = "LDC";
@@ -65,6 +67,7 @@ let u = await getApiUrl(); const key = await getApiKey();
 u = u.replace(/\{uid\}/gi, encodeURIComponent(uid)).replace(/\{key\}/gi, encodeURIComponent(key));
 u = setParam(u, ["uid", "player_id", "playerid", "player", "id"], uid);
 if (key) u = setParam(u, ["key", "apikey", "api_key", "token"], key);
+u = setParam(u, ["region"], "pk");
 return u;
 }
 function maskUrl(u) { u = String(u || ""); return u ? (u.length > 60 ? u.slice(0, 57) + "..." : u) : "— (set nahi)"; }
@@ -323,11 +326,23 @@ if (!(await hasActive())) return;
 const now = Date.now(); const last = (await db.bot.get("lastTick", 0)) || 0;
 if (!force && now - last < 90000) return;
 await db.bot.set("lastTick", now);
-try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {}
+try { await Bot.run({ command: "/tick", run_after: SELF_ARM_FAST }); } catch (e) {}
+}
+async function armNext() {
+const orders = await getOrders(); const nm = Date.now();
+let active = false, fast = false;
+for (let i = 0; i < orders.length; i++) {
+const o = orders[i];
+if (o.status === "completed") continue;
+active = true;
+if (o.firstPending && (nm - (o.firstStartMs || nm)) <= FIRST_DEADLINE_MS) fast = true;
+if (o.pending && (nm - (o.pendStartMs || nm)) <= DAILY_DEADLINE_MS) fast = true;
+}
+if (!active) return;
+try { await Bot.run({ command: "/tick", run_after: fast ? SELF_ARM_FAST : SELF_ARM_SLOW }); } catch (e) {}
 }
 async function tick() {
 await db.bot.set("lastTick", Date.now());
-if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
 const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
 const orders = await getOrders(); let changed = false;
 const nowMs = Date.now();
@@ -356,7 +371,7 @@ if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: 
 }
 }
 if (changed || due.length) await setOrders(orders);
-if (!due.length) return;
+if (!due.length) { await armNext(); return; }
 const burstStart = Date.now();
 for (let k = 0; k < due.length; k++) {
 const o = due[k].o; const first = due[k].first;
@@ -377,6 +392,7 @@ else if (o.owner) await notify(o.owner, resultText);
 }
 }
 await setOrders(orders);
+await armNext();
 }
 async function onStart(chatId, uid) { await setState(uid, ""); await armTick(); await panel(chatId); }
 async function onText(chatId, uid, text) {

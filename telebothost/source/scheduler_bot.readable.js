@@ -8,6 +8,8 @@ const LIVE_BUDGET_MS = 15000;          // UID dete hi live poll (kill limit ke a
 const TICK_BUDGET_MS = 14000;          // ek tick me poll burst (kill limit ke andar)
 const FIRST_DEADLINE_MS = 12 * 60000;  // pehli fetch itni der tak try (phir ruk jao)
 const DAILY_DEADLINE_MS = 10 * 60000;  // rozana call itni der tak try
+const SELF_ARM_FAST = 10;              // active fetch hote waqt (sec) — jaldi reply
+const SELF_ARM_SLOW = 60;              // sirf daily wait
 const MAX_TRIES = 3;
 const MAX_HIST = 90;
 const SERVER = "LDC";
@@ -73,6 +75,7 @@ async function buildUrl(uid) {
   u = u.replace(/\{uid\}/gi, encodeURIComponent(uid)).replace(/\{key\}/gi, encodeURIComponent(key));
   u = setParam(u, ["uid", "player_id", "playerid", "player", "id"], uid);
   if (key) u = setParam(u, ["key", "apikey", "api_key", "token"], key);
+  u = setParam(u, ["region"], "pk"); // region hamesha PK
   return u;
 }
 function maskUrl(u) { u = String(u || ""); return u ? (u.length > 60 ? u.slice(0, 57) + "..." : u) : "— (set nahi)"; }
@@ -353,11 +356,24 @@ async function armTick(force) {
   const now = Date.now(); const last = (await db.bot.get("lastTick", 0)) || 0;
   if (!force && now - last < 90000) return;
   await db.bot.set("lastTick", now);
-  try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {}
+  try { await Bot.run({ command: "/tick", run_after: SELF_ARM_FAST }); } catch (e) {}
+}
+// agla tick kab: active fetch ho to jaldi (~10s), warna 60s; kuch active na ho to band
+async function armNext() {
+  const orders = await getOrders(); const nm = Date.now();
+  let active = false, fast = false;
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.status === "completed") continue;
+    active = true;
+    if (o.firstPending && (nm - (o.firstStartMs || nm)) <= FIRST_DEADLINE_MS) fast = true;
+    if (o.pending && (nm - (o.pendStartMs || nm)) <= DAILY_DEADLINE_MS) fast = true;
+  }
+  if (!active) return;
+  try { await Bot.run({ command: "/tick", run_after: fast ? SELF_ARM_FAST : SELF_ARM_SLOW }); } catch (e) {}
 }
 async function tick() {
   await db.bot.set("lastTick", Date.now());
-  if (await hasActive()) { try { await Bot.run({ command: "/tick", run_after: 60 }); } catch (e) {} }
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
   const orders = await getOrders(); let changed = false;
   const nowMs = Date.now();
@@ -388,7 +404,7 @@ async function tick() {
     }
   }
   if (changed || due.length) await setOrders(orders);
-  if (!due.length) return;
+  if (!due.length) { await armNext(); return; }
   // 3) Poll burst — ek tick me shared budget, sequential (platform kill limit ke andar)
   const burstStart = Date.now();
   for (let k = 0; k < due.length; k++) {
@@ -412,6 +428,7 @@ async function tick() {
     // data nahi aaya: firstPending/pending waise hi rahega — agla tick deadline tak phir poll karega
   }
   await setOrders(orders);
+  await armNext();
 }
 
 // ---------- router ----------
