@@ -252,12 +252,18 @@ async function sendLikeDo(chatId, uid, text) {
   const id = String(text).replace(/\s/g, "");
   if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
   await setState(uid, "");
-  // SIRF live: ek hi baar wahin ruk ke poll. Koi background/dobara-call nahi.
+  // 1) Bolo to usi waqt live poll (16s). Agar API jaldi de de to wahin result.
   const lf = await liveFetch(chatId, id);
   if (lf.ok) return send(chatId, tplSent({ uid: id, name: lf.r.name, region: lf.r.region }, lf.r), MENU);
-  const extra = (lf.r && (lf.r.given || 0) === 0 && lf.r.raw) ? ("\n\n<i>Response:</i>\n<code>" + esc(String(lf.r.raw).slice(0, 300)) + "</code>") : "";
-  if (lf.r && lf.r.err) await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(lf.r.err) + extra);
-  else await editMsg(chatId, lf.mid, "⚠️ <b>" + esc(id) + "</b> — data nahi aaya. API / Key / UID check karke dobara 📤 Send Likes karein." + extra);
+  if (lf.r && lf.r.err) { await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(lf.r.err)); return; }
+  // 2) API slow — ek oneShot job bana do; tick BACKGROUND me try karta rahega aur
+  //    result aate hi isi message me daal dega (jaise hi API ready, usi waqt).
+  const nowMs = Date.now();
+  const o = { id: nowMs, uid: id, target: null, time: null, owner: String(chatId), oneShot: true, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: "oneshot", status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: lf.mid, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, history: [] };
+  const orders = await getOrders(); orders.push(o); await setOrders(orders);
+  await armTick(true);
+  const pctTxt = (lf.pct != null ? " <b>" + lf.pct + "%</b>" : "");
+  await editMsg(chatId, lf.mid, "⏳ <b>" + esc(id) + "</b> process ho raha hai..." + pctTxt + "\n<i>Background me try kar raha hoon — result aate hi yahin aa jayega (API jab de).</i>");
 }
 
 // ---------- Auto Likes (daily order) ----------
@@ -337,7 +343,7 @@ function orderLine(o, i) {
     "\n⏰ Daily Time: <b>" + show12(o.time) + " PK</b>";
 }
 async function showOrders(chatId) {
-  const orders = await getOrders();
+  const orders = (await getOrders()).filter(function (o) { return !o.oneShot; }); // Send-Likes jobs list me nahi
   if (!orders.length) return send(chatId, "🆔 Abhi koi order nahi. 🤖 Auto Likes se banayein.", MENU);
   let totalAdded = 0; for (let i = 0; i < orders.length; i++) totalAdded += (orders[i].added || 0);
   let body = "🆔 <b>My UIDs</b> (" + orders.length + ")\n🏆 Total added: <b>" + totalAdded + "</b>\n\n" + orders.map(orderLine).join("\n\n━━━━━━━━\n\n");
@@ -381,10 +387,11 @@ async function tick() {
   const d = pkNow(); const hm = pkHM(d); const today = pkDate(d);
   const orders = await getOrders(); let changed = false;
   const nowMs = Date.now();
-  // 1) Daily schedule: time aane par pending ON karo
+  // 1) Daily schedule: time aane par pending ON karo (oneShot Send-Likes jobs skip)
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o.status === "completed") continue;
+    if (o.oneShot) continue;
     if (!o.firstPending && !o.pending && o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) {
       o.lastDate = today; o.pending = true; o.pendStartMs = nowMs; o.progChat = o.owner;
       o.progMsg = await send(o.owner, "🔄 <b>" + esc(o.uid) + "</b> ka daily call shuru ho raha hai..."); // processing message (daily)
@@ -400,7 +407,8 @@ async function tick() {
     if (o.firstPending) {
       if (nowMs - (o.firstStartMs || nowMs) > FIRST_DEADLINE_MS) {
         o.firstPending = false; changed = true;
-        await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. API/Key/UID check karein. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi.");
+        if (o.oneShot) { o.status = "completed"; await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)."); }
+        else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. API/Key/UID check karein. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi.");
       } else { o.inFlight = nowMs; due.push({ o: o, first: true }); }
     } else if (o.pending) {
       if (nowMs - (o.pendStartMs || nowMs) > DAILY_DEADLINE_MS) {
@@ -425,15 +433,17 @@ async function tick() {
       applyResult(o, pr.r, today);
       o.firstPending = false; o.pending = false;
       // Order Creation message pehle hi ja chuka hai; ab sirf EK result — Completed ya Sent (dono ek saath nahi)
-      const done = isComplete(o);
-      if (done) o.status = "completed";
-      const resultText = done ? tplCompleted(o) : tplSent(o, pr.r);
+      let resultText;
+      if (o.oneShot) { o.status = "completed"; resultText = tplSent(o, pr.r); } // Send Likes: bas ek result, phir khatam
+      else { const done = isComplete(o); if (done) o.status = "completed"; resultText = done ? tplCompleted(o) : tplSent(o, pr.r); }
       if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
       else if (o.owner) await notify(o.owner, resultText);
     }
     // data nahi aaya: firstPending/pending waise hi rahega — agla tick deadline tak phir poll karega
   }
-  await setOrders(orders);
+  // oneShot (Send Likes) jobs jo khatam ho gaye, unhe list se hata do (My UIDs saaf rahe)
+  const kept = orders.filter(function (o) { return !(o.oneShot && o.status === "completed"); });
+  await setOrders(kept);
   await armNext();
 }
 
