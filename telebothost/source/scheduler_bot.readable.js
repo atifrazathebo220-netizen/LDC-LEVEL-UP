@@ -386,7 +386,9 @@ async function tick() {
     const o = orders[i];
     if (o.status === "completed") continue;
     if (!o.firstPending && !o.pending && o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) {
-      o.lastDate = today; o.pending = true; o.pendStartMs = nowMs; o.progChat = o.owner; o.progMsg = null; changed = true;
+      o.lastDate = today; o.pending = true; o.pendStartMs = nowMs; o.progChat = o.owner;
+      o.progMsg = await send(o.owner, "🔄 <b>" + esc(o.uid) + "</b> ka daily call shuru ho raha hai..."); // processing message (daily)
+      changed = true;
     }
   }
   // 2) Due orders chuno (deadline khatam ho to ruk jao), aur inFlight mark karo
@@ -417,7 +419,7 @@ async function tick() {
     if (Date.now() - burstStart > TICK_BUDGET_MS) continue; // budget khatam — agla tick continue karega
     const budget = Math.max(8000, TICK_BUDGET_MS - (Date.now() - burstStart));
     const pr = await pollBurst(o.uid, budget, async function (p) {
-      if (first && o.progChat) await editMsg(o.progChat, o.progMsg, "⏳ <b>" + esc(o.uid) + "</b> process ho raha hai... <b>" + p + "%</b>");
+      if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, "⏳ <b>" + esc(o.uid) + "</b> process ho raha hai... <b>" + p + "%</b>");
     });
     if (pr.got) {
       applyResult(o, pr.r, today);
@@ -426,7 +428,7 @@ async function tick() {
       const done = isComplete(o);
       if (done) o.status = "completed";
       const resultText = done ? tplCompleted(o) : tplSent(o, pr.r);
-      if (first && o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
+      if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
       else if (o.owner) await notify(o.owner, resultText);
     }
     // data nahi aaya: firstPending/pending waise hi rahega — agla tick deadline tak phir poll karega

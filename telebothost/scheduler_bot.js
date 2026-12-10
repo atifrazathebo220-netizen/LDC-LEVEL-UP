@@ -353,7 +353,9 @@ for (let i = 0; i < orders.length; i++) {
 const o = orders[i];
 if (o.status === "completed") continue;
 if (!o.firstPending && !o.pending && o.lastDate !== today && hmMin(hm) >= hmMin(o.time)) {
-o.lastDate = today; o.pending = true; o.pendStartMs = nowMs; o.progChat = o.owner; o.progMsg = null; changed = true;
+o.lastDate = today; o.pending = true; o.pendStartMs = nowMs; o.progChat = o.owner;
+o.progMsg = await send(o.owner, "🔄 <b>" + esc(o.uid) + "</b> ka daily call shuru ho raha hai...");
+changed = true;
 }
 }
 const due = [];
@@ -382,7 +384,7 @@ o.inFlight = 0;
 if (Date.now() - burstStart > TICK_BUDGET_MS) continue;
 const budget = Math.max(8000, TICK_BUDGET_MS - (Date.now() - burstStart));
 const pr = await pollBurst(o.uid, budget, async function (p) {
-if (first && o.progChat) await editMsg(o.progChat, o.progMsg, "⏳ <b>" + esc(o.uid) + "</b> process ho raha hai... <b>" + p + "%</b>");
+if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, "⏳ <b>" + esc(o.uid) + "</b> process ho raha hai... <b>" + p + "%</b>");
 });
 if (pr.got) {
 applyResult(o, pr.r, today);
@@ -390,7 +392,7 @@ o.firstPending = false; o.pending = false;
 const done = isComplete(o);
 if (done) o.status = "completed";
 const resultText = done ? tplCompleted(o) : tplSent(o, pr.r);
-if (first && o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
+if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
 else if (o.owner) await notify(o.owner, resultText);
 }
 }
