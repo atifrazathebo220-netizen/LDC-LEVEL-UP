@@ -269,7 +269,8 @@ async function orderSave(chatId, uid) {
 const d = await getADraft(); await setADraft(null); await setState(uid, "");
 const today = pkDate(pkNow());
 const nowMs = Date.now();
-const o = { id: nowMs, uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: today, status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: null, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, history: [] };
+const lastDateInit = (hmMin(pkHM(pkNow())) >= hmMin(d.time)) ? today : "2000-01-01";
+const o = { id: nowMs, uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: lastDateInit, status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: null, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, history: [] };
 const orders = await getOrders(); orders.push(o); await setOrders(orders);
 await armTick(true);
 await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</code> · 🎯 " + o.target + " · ⏰ " + show12(o.time) + " PK\n<i>Ab rozana " + show12(o.time) + " PK par apne aap call hogi.</i>", MENU);
@@ -302,7 +303,9 @@ return "<b>Order " + (i + 1) + "</b> " + (o.status === "completed" ? "✅" : "�
 "\n❤️ Total Likes: <b>" + (o.current != null ? o.current : "—") + "</b>" +
 "\n➕ Added Likes: <b>" + add + "</b>" +
 "\n📊 Remain Likes: <b>" + rem + "</b>" +
-"\n🎯 Target: <b>" + (o.target != null ? o.target : "—") + "</b>";
+"\n🎯 Order Target: <b>" + (o.target != null ? o.target : "—") + "</b>" +
+"\n🏆 Target Likes: <b>" + targetAdd(o) + "</b>" +
+"\n⏰ Daily Time: <b>" + show12(o.time) + " PK</b>";
 }
 async function showOrders(chatId) {
 const orders = await getOrders();
