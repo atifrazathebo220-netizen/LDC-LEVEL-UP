@@ -256,11 +256,12 @@ async function sendLikeDo(chatId, uid, text) {
   const lf = await liveFetch(chatId, id);
   const r = lf.r || {};
   if (lf.ok) return send(chatId, tplSent({ uid: id, name: r.name, region: r.region }, r), MENU);
-  if (r.err) { await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(r.err)); return; }
-  // Numbers 16s me match nahi hue (field naam alag) — jo mila wo + asli API response dikhao,
-  // taake exact field naam map karke fix kiya ja sake.
-  let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
-  if (r.raw) t += "\n\n<i>API response (field naam ke liye — admin ko bhejein):</i>\n<code>" + esc(String(r.raw).slice(0, 700)) + "</code>";
+  // Result nahi aaya — wajah hamesha bhejo: API error, ya response, ya timeout.
+  let t = "⚠️ <b>" + esc(id) + "</b> — result nahi aaya.\n👤 Name: <b>" + esc(r.name || "—") + "</b>";
+  if (r.err) t += "\n\n❌ <b>API Error:</b>\n<code>" + esc(String(r.err).slice(0, 700)) + "</code>";
+  else if (r.raw) t += "\n\n<i>API response:</i>\n<code>" + esc(String(r.raw).slice(0, 700)) + "</code>";
+  else t += "\n\n⌛ <b>API ne jawab nahi diya (timeout).</b> Thodi der baad dobara 📤 Send Likes karein.";
+  t += "\n\n<i>(Ye screenshot admin ko bhej dein to fix ho jayega.)</i>";
   await editMsg(chatId, lf.mid, t);
 }
 
