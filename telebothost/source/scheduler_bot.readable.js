@@ -252,18 +252,16 @@ async function sendLikeDo(chatId, uid, text) {
   const id = String(text).replace(/\s/g, "");
   if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
   await setState(uid, "");
-  // 1) Bolo to usi waqt live poll (16s). Agar API jaldi de de to wahin result.
+  // Bolo to usi waqt live poll (16s). HAMESHA reply aayega.
   const lf = await liveFetch(chatId, id);
-  if (lf.ok) return send(chatId, tplSent({ uid: id, name: lf.r.name, region: lf.r.region }, lf.r), MENU);
-  if (lf.r && lf.r.err) { await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(lf.r.err)); return; }
-  // 2) API slow — ek oneShot job bana do; tick BACKGROUND me try karta rahega aur
-  //    result aate hi isi message me daal dega (jaise hi API ready, usi waqt).
-  const nowMs = Date.now();
-  const o = { id: nowMs, uid: id, target: null, time: null, owner: String(chatId), oneShot: true, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: "oneshot", status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: lf.mid, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, history: [] };
-  const orders = await getOrders(); orders.push(o); await setOrders(orders);
-  await armTick(true);
-  const pctTxt = (lf.pct != null ? " <b>" + lf.pct + "%</b>" : "");
-  await editMsg(chatId, lf.mid, "⏳ <b>" + esc(id) + "</b> process ho raha hai..." + pctTxt + "\n<i>Background me try kar raha hoon — result aate hi yahin aa jayega (API jab de).</i>");
+  const r = lf.r || {};
+  if (lf.ok) return send(chatId, tplSent({ uid: id, name: r.name, region: r.region }, r), MENU);
+  if (r.err) { await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(r.err)); return; }
+  // Numbers 16s me match nahi hue (field naam alag) — jo mila wo + asli API response dikhao,
+  // taake exact field naam map karke fix kiya ja sake.
+  let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
+  if (r.raw) t += "\n\n<i>API response (field naam ke liye — admin ko bhejein):</i>\n<code>" + esc(String(r.raw).slice(0, 700)) + "</code>";
+  await editMsg(chatId, lf.mid, t);
 }
 
 // ---------- Auto Likes (daily order) ----------

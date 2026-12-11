@@ -232,14 +232,12 @@ const id = String(text).replace(/\s/g, "");
 if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
 await setState(uid, "");
 const lf = await liveFetch(chatId, id);
-if (lf.ok) return send(chatId, tplSent({ uid: id, name: lf.r.name, region: lf.r.region }, lf.r), MENU);
-if (lf.r && lf.r.err) { await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(lf.r.err)); return; }
-const nowMs = Date.now();
-const o = { id: nowMs, uid: id, target: null, time: null, owner: String(chatId), oneShot: true, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: "oneshot", status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: lf.mid, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, history: [] };
-const orders = await getOrders(); orders.push(o); await setOrders(orders);
-await armTick(true);
-const pctTxt = (lf.pct != null ? " <b>" + lf.pct + "%</b>" : "");
-await editMsg(chatId, lf.mid, "⏳ <b>" + esc(id) + "</b> process ho raha hai..." + pctTxt + "\n<i>Background me try kar raha hoon — result aate hi yahin aa jayega (API jab de).</i>");
+const r = lf.r || {};
+if (lf.ok) return send(chatId, tplSent({ uid: id, name: r.name, region: r.region }, r), MENU);
+if (r.err) { await editMsg(chatId, lf.mid, "❌ <b>" + esc(id) + "</b> — " + esc(r.err)); return; }
+let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
+if (r.raw) t += "\n\n<i>API response (field naam ke liye — admin ko bhejein):</i>\n<code>" + esc(String(r.raw).slice(0, 700)) + "</code>";
+await editMsg(chatId, lf.mid, t);
 }
 async function orderStart(chatId, uid) {
 const url = await getApiUrl();
