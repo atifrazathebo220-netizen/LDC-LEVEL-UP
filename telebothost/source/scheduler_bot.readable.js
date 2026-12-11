@@ -118,9 +118,13 @@ const BEFORE_KEYS = ["before", "likesbefore", "beforelikes", "likesbeforecommand
 const AFTER_KEYS = ["after", "likesafter", "afterlikes", "likesaftercommand", "aftercommand", "likeafter"];
 const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
+function timeoutAfter(ms) { return new Promise(function (res) { setTimeout(function () { res({ __timeout: true }); }, ms); }); }
 async function callRes(url, timeout) {
+  const tmo = timeout || HTTP_TIMEOUT;
   try {
-    const res = await HTTP.get(url, { timeout: timeout || HTTP_TIMEOUT });
+    // HARD timer: agar HTTP.get hang bhi ho jaye to race (tmo+1s) par bot aage badh jata hai — command kabhi kill-limit tak nahi rukta.
+    const res = await Promise.race([HTTP.get(url, { timeout: tmo }), timeoutAfter(tmo + 1000)]);
+    if (res && res.__timeout) return { ok: false, given: 0, err: "timeout (" + tmo + "ms) — API ne time par jawab nahi diya" };
     const raw = respRaw(res).slice(0, 1500);
     if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
@@ -175,6 +179,13 @@ function progressPct(r) {
 async function editMsg(chatId, mid, text) {
   if (!mid) return;
   try { await Api.editMessageText({ chat_id: chatId, message_id: mid, text: text, parse_mode: "HTML", disable_web_page_preview: true }); } catch (e) {}
+}
+// FINAL delivery — pehle edit try karo; na ho paye (mid galat/null) to naya message bhej do. Reply HAMESHA.
+async function editOrSend(chatId, mid, text) {
+  if (mid) {
+    try { const r = await Api.editMessageText({ chat_id: chatId, message_id: mid, text: text, parse_mode: "HTML", disable_web_page_preview: true }); if (!(r && r.ok === false)) return; } catch (e) {}
+  }
+  await notify(chatId, text);
 }
 // ek "budget" ke andar short calls karke poll; data aate hi return. onPct = progress callback.
 async function pollBurst(uid, budget, onPct) {
@@ -252,17 +263,19 @@ async function sendLikeDo(chatId, uid, text) {
   const id = String(text).replace(/\s/g, "");
   if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
   await setState(uid, "");
-  // Bolo to usi waqt live poll (16s). HAMESHA reply aayega.
-  const lf = await liveFetch(chatId, id);
-  const r = lf.r || {};
-  if (lf.ok) return send(chatId, tplSent({ uid: id, name: r.name, region: r.region }, r), MENU);
-  // Result nahi aaya — wajah hamesha bhejo: API error, ya response, ya timeout.
-  let t = "⚠️ <b>" + esc(id) + "</b> — result nahi aaya.\n👤 Name: <b>" + esc(r.name || "—") + "</b>";
-  if (r.err) t += "\n\n❌ <b>API Error:</b>\n<code>" + esc(String(r.err).slice(0, 700)) + "</code>";
-  else if (r.raw) t += "\n\n<i>API response:</i>\n<code>" + esc(String(r.raw).slice(0, 700)) + "</code>";
-  else t += "\n\n⌛ <b>API ne jawab nahi diya (timeout).</b> Thodi der baad dobara 📤 Send Likes karein.";
-  t += "\n\n<i>(Ye screenshot admin ko bhej dein to fix ho jayega.)</i>";
-  await editMsg(chatId, lf.mid, t);
+  // Command chhota rakho: "fetch" msg + ek short burst (≤ budget). Har call hard-timer se guard.
+  // Data aa gaya -> turant result. Warna -> background oneShot (tick/cron poora karega). Command FAST khatam -> kabhi kill nahi.
+  const mid = await send(chatId, "🔄 <b>" + esc(id) + "</b> ka data fetch ho raha hai...");
+  const pr = await pollBurst(id, LIVE_BUDGET_MS, async function (p) { await editMsg(chatId, mid, "🔄 <b>" + esc(id) + "</b> fetch ho raha hai... <b>" + p + "%</b>"); });
+  const r = pr.r || {};
+  if (pr.got) { await editOrSend(chatId, mid, tplSent({ uid: id, name: r.name, region: r.region }, r)); return; }
+  // Abhi tak numbers nahi — background job bana do, tick/cron result aate hi isi message me daal dega.
+  const nowMs = Date.now();
+  const o = { id: nowMs, uid: id, target: null, time: null, owner: String(chatId), oneShot: true, name: (r.name || ""), region: (r.region || ""), startLikes: null, current: null, added: 0, lastDate: "oneshot", status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: mid, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, lastRaw: (r.raw || ""), lastErr: (r.err || ""), history: [] };
+  const orders = await getOrders(); orders.push(o); await setOrders(orders);
+  await armTick(true);
+  const pctTxt = (pr.pct != null ? " <b>" + pr.pct + "%</b>" : "");
+  await editOrSend(chatId, mid, "⏳ <b>" + esc(id) + "</b> process ho raha hai..." + pctTxt + "\n<i>Background me try kar raha hoon — result aate hi yahin aa jayega.</i>");
 }
 
 // ---------- Auto Likes (daily order) ----------
@@ -305,24 +318,26 @@ async function orderSave(chatId, uid) {
   const orders = await getOrders(); orders.push(o); await setOrders(orders);
   await armTick(true);
   await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</code> · 🎯 " + o.target + " ADD · ⏰ " + show12(o.time) + " PK\n<i>Ab rozana " + show12(o.time) + " PK par apne aap call hogi.</i>", MENU);
-  // LIVE: seedha data fetch (null-wala Order Creation card nahi — Send Likes jaisa saaf). Result aate hi asli numbers.
-  const lf = await liveFetch(chatId, o.uid);
+  // Chhota command: "fetch" msg + ek short burst (har call hard-timer se guard). Fast khatam -> kabhi kill nahi.
+  const mid = await send(chatId, "🔄 <b>" + esc(o.uid) + "</b> ka data fetch ho raha hai...");
+  const pr = await pollBurst(o.uid, LIVE_BUDGET_MS, async function (p) { await editMsg(chatId, mid, "🔄 <b>" + esc(o.uid) + "</b> fetch ho raha hai... <b>" + p + "%</b>"); });
   const os = await getOrders(); let found = null;
   for (let i = 0; i < os.length; i++) if (os[i].id === o.id) found = os[i];
   if (!found) return;
-  found.progChat = String(chatId); found.progMsg = lf.mid;
-  if (lf.ok) {
-    applyResult(found, lf.r, today); found.firstPending = false;
+  found.progChat = String(chatId); found.progMsg = mid;
+  if (pr.got) {
+    applyResult(found, pr.r, today); found.firstPending = false;
     const done = isComplete(found);
     if (done) found.status = "completed";
     await setOrders(os);
-    await editMsg(found.progChat, found.progMsg, done ? tplCompleted(found) : tplSent(found, lf.r));
+    await editOrSend(found.progChat, found.progMsg, done ? tplCompleted(found) : tplSent(found, pr.r));
     return;
   }
-  // abhi data nahi aaya — tick poll karta rahega; result aate hi isi message par aa jayega
+  // abhi data nahi aaya — tick/cron poll karta rahega; result aate hi isi message par aa jayega
+  if (pr.r) { if (pr.r.raw) found.lastRaw = pr.r.raw; if (pr.r.err) found.lastErr = pr.r.err; }
   await setOrders(os);
-  const pctTxt = (lf.pct != null ? " <b>" + lf.pct + "%</b>" : "");
-  await editMsg(found.progChat, found.progMsg, "⏳ <b>" + esc(o.uid) + "</b> ka order process ho raha hai..." + pctTxt + "\n<i>Bot try karta rahega — result aate hi yahin aa jayega (thoda ruk jao).</i>");
+  const pctTxt = (pr.pct != null ? " <b>" + pr.pct + "%</b>" : "");
+  await editOrSend(found.progChat, found.progMsg, "⏳ <b>" + esc(o.uid) + "</b> ka order process ho raha hai..." + pctTxt + "\n<i>Bot try karta rahega — result aate hi yahin aa jayega.</i>");
 }
 function orderLine(o, i) {
   const add = o.added || 0;
@@ -405,8 +420,8 @@ async function tick() {
       if (nowMs - (o.firstStartMs || nowMs) > FIRST_DEADLINE_MS) {
         o.firstPending = false; changed = true;
         const dbg = o.lastErr ? ("\n\n❌ <b>API Error:</b>\n<code>" + esc(String(o.lastErr).slice(0, 500)) + "</code>") : (o.lastRaw ? ("\n\n<i>API response:</i>\n<code>" + esc(String(o.lastRaw).slice(0, 500)) + "</code>") : "\n\n⌛ <b>API ne jawab nahi diya (timeout).</b>");
-        if (o.oneShot) { o.status = "completed"; await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)." + dbg); }
-        else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
+        if (o.oneShot) { o.status = "completed"; await editOrSend(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)." + dbg); }
+        else await editOrSend(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
       } else { o.inFlight = nowMs; due.push({ o: o, first: true }); }
     } else if (o.pending) {
       if (nowMs - (o.pendStartMs || nowMs) > DAILY_DEADLINE_MS) {
@@ -435,7 +450,7 @@ async function tick() {
       let resultText;
       if (o.oneShot) { o.status = "completed"; resultText = tplSent(o, pr.r); } // Send Likes: bas ek result, phir khatam
       else { const done = isComplete(o); if (done) o.status = "completed"; resultText = done ? tplCompleted(o) : tplSent(o, pr.r); }
-      if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
+      if (o.progChat && o.progMsg) await editOrSend(o.progChat, o.progMsg, resultText);
       else if (o.owner) await notify(o.owner, resultText);
     } else if (pr.r) { if (pr.r.raw) o.lastRaw = pr.r.raw; if (pr.r.err) o.lastErr = pr.r.err; changed = true; } // debug: aakhri wajah yaad rakho
     // data nahi aaya: firstPending/pending waise hi rahega — agla tick deadline tak phir poll karega

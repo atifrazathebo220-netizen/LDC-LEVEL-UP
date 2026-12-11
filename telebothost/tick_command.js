@@ -80,9 +80,12 @@ const BEFORE_KEYS = ["before", "likesbefore", "beforelikes", "likesbeforecommand
 const AFTER_KEYS = ["after", "likesafter", "afterlikes", "likesaftercommand", "aftercommand", "likeafter"];
 const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
+function timeoutAfter(ms) { return new Promise(function (res) { setTimeout(function () { res({ __timeout: true }); }, ms); }); }
 async function callRes(url, timeout) {
+  const tmo = timeout || HTTP_TIMEOUT;
   try {
-    const res = await HTTP.get(url, { timeout: timeout || HTTP_TIMEOUT });
+    const res = await Promise.race([HTTP.get(url, { timeout: tmo }), timeoutAfter(tmo + 1000)]);
+    if (res && res.__timeout) return { ok: false, given: 0, err: "timeout (" + tmo + "ms) — API ne time par jawab nahi diya" };
     const raw = respRaw(res).slice(0, 1500);
     if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
     const j = respJson(res);
@@ -133,6 +136,12 @@ function progressPct(r) {
 async function editMsg(chatId, mid, text) {
   if (!mid) return;
   try { await Api.editMessageText({ chat_id: chatId, message_id: mid, text: text, parse_mode: "HTML", disable_web_page_preview: true }); } catch (e) {}
+}
+async function editOrSend(chatId, mid, text) {
+  if (mid) {
+    try { const r = await Api.editMessageText({ chat_id: chatId, message_id: mid, text: text, parse_mode: "HTML", disable_web_page_preview: true }); if (!(r && r.ok === false)) return; } catch (e) {}
+  }
+  await notify(chatId, text);
 }
 async function pollBurst(uid, budget, onPct) {
   const url = await buildUrl(uid);
@@ -189,8 +198,8 @@ async function tick() {
       if (nowMs - (o.firstStartMs || nowMs) > FIRST_DEADLINE_MS) {
         o.firstPending = false; changed = true;
         const dbg = o.lastErr ? ("\n\n❌ <b>API Error:</b>\n<code>" + esc(String(o.lastErr).slice(0, 500)) + "</code>") : (o.lastRaw ? ("\n\n<i>API response:</i>\n<code>" + esc(String(o.lastRaw).slice(0, 500)) + "</code>") : "\n\n⌛ <b>API ne jawab nahi diya (timeout).</b>");
-        if (o.oneShot) { o.status = "completed"; await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)." + dbg); }
-        else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
+        if (o.oneShot) { o.status = "completed"; await editOrSend(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)." + dbg); }
+        else await editOrSend(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
       } else { o.inFlight = nowMs; due.push({ o: o, first: true }); }
     } else if (o.pending) {
       if (nowMs - (o.pendStartMs || nowMs) > DAILY_DEADLINE_MS) {
@@ -219,7 +228,7 @@ async function tick() {
       let resultText;
       if (o.oneShot) { o.status = "completed"; resultText = tplSent(o, pr.r); } // Send Likes: ek result, phir khatam
       else { const done = isComplete(o); if (done) o.status = "completed"; resultText = done ? tplCompleted(o) : tplSent(o, pr.r); }
-      if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
+      if (o.progChat && o.progMsg) await editOrSend(o.progChat, o.progMsg, resultText);
       else if (o.owner) await notify(o.owner, resultText);
     } else if (pr.r) { if (pr.r.raw) o.lastRaw = pr.r.raw; if (pr.r.err) o.lastErr = pr.r.err; } // debug: aakhri wajah yaad rakho
   }
