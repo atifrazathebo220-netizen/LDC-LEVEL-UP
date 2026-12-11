@@ -2,7 +2,7 @@
 // Members: /like <uid> (daily limit 2). Owners: full admin. Force-join + group approval.
 const OWNERS = ["7960731102", "7267155725"];
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v32";
+const VER = "LC v33";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
