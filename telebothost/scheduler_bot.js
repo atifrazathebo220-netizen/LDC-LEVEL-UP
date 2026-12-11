@@ -4,6 +4,7 @@ const VER = "LC v26";
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
 const POLL_CALL_TIMEOUT = 4000;
+const SEND_TIMEOUT = 8000;
 const LIVE_BUDGET_MS = 11000;
 const TICK_BUDGET_MS = 12000;
 const FIRST_DEADLINE_MS = 12 * 60000;
@@ -240,16 +241,17 @@ async function sendLikeDo(chatId, uid, text) {
 const id = String(text).replace(/\s/g, "");
 if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
 await setState(uid, "");
-const mid = await send(chatId, "🔄 <b>" + esc(id) + "</b> ka data fetch ho raha hai...");
-const pr = await pollBurst(id, LIVE_BUDGET_MS, async function (p) { await editMsg(chatId, mid, "🔄 <b>" + esc(id) + "</b> fetch ho raha hai... <b>" + p + "%</b>"); });
-const r = pr.r || {};
-if (pr.got) { await editOrSend(chatId, mid, tplSent({ uid: id, name: r.name, region: r.region }, r)); return; }
-const nowMs = Date.now();
-const o = { id: nowMs, uid: id, target: null, time: null, owner: String(chatId), oneShot: true, name: (r.name || ""), region: (r.region || ""), startLikes: null, current: null, added: 0, lastDate: "oneshot", status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: mid, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, lastRaw: (r.raw || ""), lastErr: (r.err || ""), history: [] };
-const orders = await getOrders(); orders.push(o); await setOrders(orders);
-await armTick(true);
-const pctTxt = (pr.pct != null ? " <b>" + pr.pct + "%</b>" : "");
-await editOrSend(chatId, mid, "⏳ <b>" + esc(id) + "</b> process ho raha hai..." + pctTxt + "\n<i>Background me try kar raha hoon — result aate hi yahin aa jayega.</i>");
+await send(chatId, "🔄 <b>" + esc(id) + "</b> par like bhej raha hoon...");
+const url = await buildUrl(id);
+let r;
+try { r = await callRes(url, SEND_TIMEOUT); } catch (e) { r = { ok: false, given: 0, err: String((e && e.message) || e).slice(0, 200) }; }
+r = r || {};
+let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
+if ((r.given || 0) === 0 || r.before == null || r.after == null) {
+if (r.raw) t += "\n\n<i>API response (debug — screenshot bhej dein):</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
+if (r.err) t += "\n\n⚠️ <code>" + esc(r.err) + "</code>";
+}
+await notify(chatId, t);
 }
 async function orderStart(chatId, uid) {
 const url = await getApiUrl();
