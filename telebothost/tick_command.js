@@ -3,8 +3,8 @@
 // Ye wahi "orders" + apiUrl/apiKey padhta hai jo * command banata hai. (Sirf Profile Likes.)
 const TZ_OFFSET_MIN = 300;
 const HTTP_TIMEOUT = 20000;
-const POLL_CALL_TIMEOUT = 9000;
-const TICK_BUDGET_MS = 14000;
+const POLL_CALL_TIMEOUT = 4000;
+const TICK_BUDGET_MS = 12000;
 const FIRST_DEADLINE_MS = 12 * 60000;
 const DAILY_DEADLINE_MS = 10 * 60000;
 const SELF_ARM_FAST = 10;
