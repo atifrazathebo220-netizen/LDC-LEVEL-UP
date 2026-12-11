@@ -112,7 +112,7 @@ function tplCompleted(o) {
   return t;
 }
 function isComplete(o) { return (o.target != null && (o.added || 0) >= o.target); }
-function gotData(r) { return !!(r && (r.name || (r.given || 0) > 0 || r.before != null || r.after != null)); }
+function gotData(r) { return !!(r && ((r.given || 0) > 0 || (r.before != null && r.after != null))); }
 function applyResult(o, r, today) {
   o.history = o.history || [];
   o.history.push({ date: today, given: r.given || 0, before: r.before, after: r.after, ok: r.ok, err: r.err });

@@ -151,7 +151,7 @@ function tplCompleted(o) {
   return t;
 }
 function isComplete(o) { return (o.target != null && (o.added || 0) >= o.target); }
-function gotData(r) { return !!(r && (r.name || (r.given || 0) > 0 || r.before != null || r.after != null)); }
+function gotData(r) { return !!(r && ((r.given || 0) > 0 || (r.before != null && r.after != null))); } // name akela kaafi nahi — likes ke numbers chahiye
 
 // ---------- order run ----------
 function applyResult(o, r, today) {
