@@ -370,14 +370,15 @@ if (o.inFlight && (nowMs - o.inFlight) < 40000) continue;
 if (o.firstPending) {
 if (nowMs - (o.firstStartMs || nowMs) > FIRST_DEADLINE_MS) {
 o.firstPending = false; changed = true;
-const dbg = o.lastRaw ? ("\n\n<i>API response:</i>\n<code>" + esc(String(o.lastRaw).slice(0, 400)) + "</code>") : "";
+const dbg = o.lastErr ? ("\n\n❌ <b>API Error:</b>\n<code>" + esc(String(o.lastErr).slice(0, 500)) + "</code>") : (o.lastRaw ? ("\n\n<i>API response:</i>\n<code>" + esc(String(o.lastRaw).slice(0, 500)) + "</code>") : "\n\n⌛ <b>API ne jawab nahi diya (timeout).</b>");
 if (o.oneShot) { o.status = "completed"; await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)." + dbg); }
-else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. API/Key/UID check karein. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
+else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
 } else { o.inFlight = nowMs; due.push({ o: o, first: true }); }
 } else if (o.pending) {
 if (nowMs - (o.pendStartMs || nowMs) > DAILY_DEADLINE_MS) {
 o.pending = false; changed = true;
-if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: rozana call me data nahi aaya (API/Key/UID check karein).");
+const dbg = o.lastErr ? ("\n\n❌ <b>API Error:</b>\n<code>" + esc(String(o.lastErr).slice(0, 500)) + "</code>") : (o.lastRaw ? ("\n\n<i>API response:</i>\n<code>" + esc(String(o.lastRaw).slice(0, 500)) + "</code>") : "\n\n⌛ <b>API ne jawab nahi diya (timeout).</b>");
+if (o.owner) await notify(o.owner, "⚠️ UID <code>" + esc(o.uid) + "</code>: rozana call me result nahi aaya." + dbg);
 } else { o.inFlight = nowMs; due.push({ o: o, first: false }); }
 }
 }
@@ -400,7 +401,7 @@ if (o.oneShot) { o.status = "completed"; resultText = tplSent(o, pr.r); }
 else { const done = isComplete(o); if (done) o.status = "completed"; resultText = done ? tplCompleted(o) : tplSent(o, pr.r); }
 if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
 else if (o.owner) await notify(o.owner, resultText);
-} else if (pr.r && pr.r.raw) { o.lastRaw = pr.r.raw; changed = true; }
+} else if (pr.r) { if (pr.r.raw) o.lastRaw = pr.r.raw; if (pr.r.err) o.lastErr = pr.r.err; changed = true; }
 }
 const kept = orders.filter(function (o) { return !(o.oneShot && o.status === "completed"); });
 await setOrders(kept);
