@@ -105,9 +105,9 @@ else { if (v !== "" && v != null && typeof v !== "object") return v; }
 for (const k in obj) { try { const r = deepFind(obj[k], normNames, wantNum, depth + 1); if (r !== undefined) return r; } catch (e) {} }
 return undefined;
 }
-const GIVEN_KEYS = ["given", "likesgiven", "givenlikes", "likesadded", "addedlikes", "likegiven", "added", "gained", "likes"];
-const BEFORE_KEYS = ["before", "likesbefore", "beforelikes"];
-const AFTER_KEYS = ["after", "likesafter", "afterlikes"];
+const GIVEN_KEYS = ["given", "likesgiven", "givenlikes", "likesadded", "addedlikes", "likegiven", "added", "gained", "likes", "likesgivenbyapi", "likesgiven", "totallikesgiven", "likesgivenbybot"];
+const BEFORE_KEYS = ["before", "likesbefore", "beforelikes", "likesbeforecommand", "beforecommand", "likebefore"];
+const AFTER_KEYS = ["after", "likesafter", "afterlikes", "likesaftercommand", "aftercommand", "likeafter"];
 const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
 async function callRes(url, timeout) {
@@ -371,8 +371,9 @@ if (o.inFlight && (nowMs - o.inFlight) < 40000) continue;
 if (o.firstPending) {
 if (nowMs - (o.firstStartMs || nowMs) > FIRST_DEADLINE_MS) {
 o.firstPending = false; changed = true;
-if (o.oneShot) { o.status = "completed"; await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)."); }
-else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. API/Key/UID check karein. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi.");
+const dbg = o.lastRaw ? ("\n\n<i>API response:</i>\n<code>" + esc(String(o.lastRaw).slice(0, 400)) + "</code>") : "";
+if (o.oneShot) { o.status = "completed"; await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — data nahi aaya (API/Key/UID check karke dobara 📤 Send Likes karein)." + dbg); }
+else await editMsg(o.progChat, o.progMsg, "⚠️ <b>" + esc(o.uid) + "</b> — abhi data nahi aaya. API/Key/UID check karein. Agli koshish rozana <b>" + show12(o.time) + " PK</b> par hogi." + dbg);
 } else { o.inFlight = nowMs; due.push({ o: o, first: true }); }
 } else if (o.pending) {
 if (nowMs - (o.pendStartMs || nowMs) > DAILY_DEADLINE_MS) {
@@ -400,7 +401,7 @@ if (o.oneShot) { o.status = "completed"; resultText = tplSent(o, pr.r); }
 else { const done = isComplete(o); if (done) o.status = "completed"; resultText = done ? tplCompleted(o) : tplSent(o, pr.r); }
 if (o.progChat && o.progMsg) await editMsg(o.progChat, o.progMsg, resultText);
 else if (o.owner) await notify(o.owner, resultText);
-}
+} else if (pr.r && pr.r.raw) { o.lastRaw = pr.r.raw; changed = true; }
 }
 const kept = orders.filter(function (o) { return !(o.oneShot && o.status === "completed"); });
 await setOrders(kept);
