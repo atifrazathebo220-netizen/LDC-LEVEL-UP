@@ -277,8 +277,7 @@ const lastDateInit = (hmMin(pkHM(pkNow())) >= hmMin(d.time)) ? today : "2000-01-
 const o = { id: nowMs, uid: d.uid, target: d.target, time: d.time, owner: String(chatId), createdDate: today, name: "", region: "", startLikes: null, current: null, added: 0, lastDate: lastDateInit, status: "active", firstPending: true, firstStartMs: nowMs, progChat: String(chatId), progMsg: null, orderMsgSent: true, inFlight: 0, pending: false, pendStartMs: 0, history: [] };
 const orders = await getOrders(); orders.push(o); await setOrders(orders);
 await armTick(true);
-await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</code> · 🎯 " + o.target + " · ⏰ " + show12(o.time) + " PK\n<i>Ab rozana " + show12(o.time) + " PK par apne aap call hogi.</i>", MENU);
-await send(chatId, tplNewOrder(o), MENU);
+await send(chatId, "✅ <b>Order ban gaya!</b>\n🆔 <code>" + esc(o.uid) + "</code> · 🎯 " + o.target + " ADD · ⏰ " + show12(o.time) + " PK\n<i>Ab rozana " + show12(o.time) + " PK par apne aap call hogi.</i>", MENU);
 const lf = await liveFetch(chatId, o.uid);
 const os = await getOrders(); let found = null;
 for (let i = 0; i < os.length; i++) if (os[i].id === o.id) found = os[i];
