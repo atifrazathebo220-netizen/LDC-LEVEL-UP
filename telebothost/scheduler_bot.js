@@ -221,13 +221,9 @@ async function testApiDo(chatId, uid, text) {
 const id = String(text).replace(/\s/g, "");
 if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
 await setState(uid, "");
-await send(chatId, "🧪 <code>" + esc(id) + "</code> par API call kar raha hoon... (test)");
 const url = await buildUrl(id);
-const r = await callRes(url);
-let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
-if ((r.given || 0) === 0 && r.raw) t += "\n\n<i>Response (debug):</i>\n<code>" + esc(String(r.raw).slice(0, 400)) + "</code>";
-if (r.err) t += "\n\n⚠️ <code>" + esc(r.err) + "</code>";
-await send(chatId, t, MENU);
+try { await HTTP.get({ url: url, success: "/likeresult", error: "/likeresult", tbl_options: { chatId: String(chatId), uid: id, mode: "test" }, timeout: 15000 }); } catch (e) {}
+await send(chatId, "🧪 <code>" + esc(id) + "</code> par test call bhej di ⏳ result thodi der me aata hai...", MENU);
 }
 async function sendLikeStart(chatId, uid) {
 const url = await getApiUrl();
@@ -239,13 +235,9 @@ async function sendLikeDo(chatId, uid, text) {
 const id = String(text).replace(/\s/g, "");
 if (!/^\d{3,}$/.test(id)) return send(chatId, "UID sirf number hoti hai. Dobara bhejein:", WIZ_KB);
 await setState(uid, "");
-await send(chatId, "📤 <code>" + esc(id) + "</code> par like bhej raha hoon...");
 const url = await buildUrl(id);
-const r = await callRes(url);
-let t = tplSent({ uid: id, name: r.name, region: r.region }, r);
-if ((r.given || 0) === 0 && r.raw) t += "\n\n<i>Response (debug):</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
-if (r.err) t += "\n\n⚠️ <code>" + esc(r.err) + "</code>";
-await send(chatId, t, MENU);
+try { await HTTP.get({ url: url, success: "/likeresult", error: "/likeresult", tbl_options: { chatId: String(chatId), uid: id, mode: "send" }, timeout: 15000 }); } catch (e) {}
+await send(chatId, "📤 <code>" + esc(id) + "</code> par like bhej di ⏳ result thodi der me aata hai...", MENU);
 }
 async function orderStart(chatId, uid) {
 const url = await getApiUrl();
