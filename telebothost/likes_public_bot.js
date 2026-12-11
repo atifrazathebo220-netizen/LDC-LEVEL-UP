@@ -53,13 +53,19 @@ function setParam(url, names, val) {
   for (let i = 0; i < names.length; i++) { const re = new RegExp("([?&]" + names[i] + "=)[^&#]*", "i"); if (re.test(url)) return url.replace(re, "$1" + encodeURIComponent(val)); }
   return url + (url.indexOf("?") === -1 ? "?" : "&") + names[0] + "=" + encodeURIComponent(val);
 }
-async function buildUrl(uid) {
+async function buildUrl(uid, region) {
   let u = await getApiUrl(); const key = await getApiKey();
   u = u.replace(/\{uid\}/gi, encodeURIComponent(uid)).replace(/\{key\}/gi, encodeURIComponent(key));
   u = setParam(u, ["uid", "player_id", "playerid", "player", "id"], uid);
   if (key) u = setParam(u, ["key", "apikey", "api_key", "token"], key);
-  if (!/[?&]region=/i.test(u)) u = setParam(u, ["region"], "pk"); // region jo API me set hai wahi; warna pk
+  if (region) u = setParam(u, ["region"], region);
+  else if (!/[?&]region=/i.test(u)) u = setParam(u, ["region"], "pk");
   return u;
+}
+function parseRU(text) {
+  const toks = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (toks.length >= 2 && !/^\d+$/.test(toks[0])) return { region: toks[0].toLowerCase(), id: (toks[1] || "").replace(/\D/g, "") };
+  return { region: "", id: (toks[0] || "").replace(/\D/g, "") };
 }
 function maskUrl(u) { u = String(u || ""); return u ? (u.length > 60 ? u.slice(0, 57) + "..." : u) : "— (set nahi)"; }
 function maskKey(k) { k = String(k || ""); if (!k) return "— (set nahi)"; return k.length <= 4 ? "****" : k.slice(0, 2) + "****" + k.slice(-2); }
@@ -149,6 +155,17 @@ const B_FGROUPS = "📢 Official Groups", B_APPROV = "✅ Approvals", B_SETLIMIT
 const MENU = { keyboard: [[{ text: B_SENDLIKE }], [{ text: B_UIDS }, { text: B_TESTAPI }], [{ text: B_FGROUPS }, { text: B_APPROV }], [{ text: B_SETLIMIT }, { text: B_CLEAR }], [{ text: B_SETAPI }, { text: B_SETKEY }], [{ text: B_SHOWAPI }, { text: B_RMAPI }]], resize_keyboard: true };
 const WIZ_KB = { keyboard: [[{ text: B_CANCEL }]], resize_keyboard: true };
 const RM_KB = { remove_keyboard: true };
+const B_ADMIN = "👤 Admin", B_HELP = "🎁 How To Get Likes";
+const SIMPLE_OWNER = { keyboard: [[{ text: B_HELP }], [{ text: B_ADMIN }]], resize_keyboard: true };
+const SIMPLE_USER = { keyboard: [[{ text: B_HELP }]], resize_keyboard: true };
+async function simplePanel(chatId, own) {
+  const txt = "🎁 <b>" + BRAND + "</b> — FREE FIRE LIKES\n" + LINE + "\n\nKisi bhi <b>approved group</b> me likes bhejein:\n<code>/like pk 123456789</code>\n<i>(region + UID)</i>\n\n📊 Daily limit: <b>" + DAILY_LIMIT + "</b>\n🤝 ᴅᴍ: " + OWNER_TAG + (own ? "\n\n👑 Admin ke liye neeche <b>👤 Admin</b> dabayein." : "");
+  await sendKb(chatId, txt, own ? SIMPLE_OWNER : SIMPLE_USER);
+}
+async function showHelp(chatId) {
+  const fj = await getFjoin();
+  await sendKb(chatId, "🎁 <b>How To Get Free Likes</b>\n" + LINE + "\n\n① Neeche official channel + group <b>join</b> karein 👇\n② Apne <b>approved group</b> me bhejein:\n<code>/like pk 123456789</code>\n<i>(region + UID)</i>\n\n📊 Daily limit: default <b>" + DAILY_LIMIT + "</b>\n🤝 ᴅᴍ: " + OWNER_TAG, joinKb(fj));
+}
 async function ownerPanel(chatId) {
   const url = await getApiUrl(); const key = await getApiKey(); const st = await getStats(); const ap = await getApproved(); const rq = await getReqs();
   const today = pkDate(pkNow()); const todayN = (st.todayDate === today) ? (st.today || 0) : 0;
@@ -230,16 +247,16 @@ async function approvalsCmd(chatId, uid, text) {
     if (target && ap.indexOf(String(target)) === -1) ap.push(String(target));
     await setApproved(ap);
     const rq2 = rq.filter(function (x) { return String(x.chatId) !== String(target); }); await setReqs(rq2);
-    try { await Api.sendMessage({ chat_id: target, text: "✅ Ye group admin se <b>approve</b> ho gaya! Ab yahan <code>/like &lt;uid&gt;</code> use karein.", parse_mode: "HTML" }); } catch (e) {}
+    try { await Api.sendMessage({ chat_id: target, text: "✅ Ye group admin se <b>approve</b> ho gaya! Ab yahan <code>/like &lt;region&gt; &lt;uid&gt;</code> use karein.", parse_mode: "HTML" }); } catch (e) {}
     await approvalsPanel(chatId, uid); return;
   }
   if (/^rm\s+/i.test(t)) { const arg = t.replace(/^rm\s+/i, "").trim(); let ap = await getApproved(); ap = ap.filter(function (x) { return String(x) !== String(arg); }); await setApproved(ap); await approvalsPanel(chatId, uid); return; }
   return sendKb(chatId, "Use: <code>ok N</code> / <code>ok chatId</code> / <code>rm chatId</code>.", WIZ_KB);
 }
 // ===== like (sab ke liye) =====
-async function doLike(chatId, uid, id, isOwn) {
+async function doLike(chatId, uid, id, isOwn, region) {
   await sendKb(chatId, "🔄 <code>" + esc(id) + "</code> par <b>likes</b> bhej raha hoon... ⏳");
-  const url = await buildUrl(id);
+  const url = await buildUrl(id, region);
   const r = await callRes(url);
   let t = tplSent(id, r);
   if (isOwn && (r.given || 0) === 0 && r.raw) t += "\n\n<i>API response (debug):</i>\n<code>" + esc(String(r.raw).slice(0, 600)) + "</code>";
@@ -255,7 +272,7 @@ async function likeFlow(chatId, userId, chatType, idText) {
   if (!own) {
     if (chatType === "private") {
       const fj = await getFjoin();
-      return sendKb(chatId, "👋 <b>" + BRAND + "</b>\n" + LINE + "\n\nYe bot sirf <b>approved groups</b> me kaam karta hai.\n\n① Neeche official channel + group <b>join</b> karein 👇\n② Apne approved group me <code>/like &lt;uid&gt;</code> bhejein", joinKb(fj));
+      return sendKb(chatId, "👋 <b>" + BRAND + "</b>\n" + LINE + "\n\nYe bot sirf <b>approved groups</b> me kaam karta hai.\n\n① Neeche official channel + group <b>join</b> karein 👇\n② Apne approved group me <code>/like &lt;region&gt; &lt;uid&gt;</code> bhejein", joinKb(fj));
     }
     const ap = await getApproved();
     if (ap.indexOf(String(chatId)) === -1) {
@@ -265,15 +282,15 @@ async function likeFlow(chatId, userId, chatType, idText) {
     }
     // force-join
     const miss = await missingJoins(userId);
-    if (miss.length) return sendKb(chatId, "🔒 <b>Pehle Join Karein</b>\n" + LINE + "\n\nFree likes ke liye hamare official channel + group join karna zaroori hai 👇\n\nJoin karke dobara <code>/like &lt;uid&gt;</code> bhejein.", joinKb(miss));
+    if (miss.length) return sendKb(chatId, "🔒 <b>Pehle Join Karein</b>\n" + LINE + "\n\nFree likes ke liye hamare official channel + group join karna zaroori hai 👇\n\nJoin karke dobara <code>/like &lt;region&gt; &lt;uid&gt;</code> bhejein.", joinKb(miss));
     // limit
     const lim = await limitFor(userId);
     const used = await useCount(userId);
     if (used >= lim) return sendKb(chatId, "⚠️ <b>Daily Limit Reached</b>\n" + LINE + "\n\nAaj aap apni <b>" + lim + "</b> likes limit use kar chuke hain.\n\n📈 Limit barhane ke liye admin se raabta karein:\n👉 " + OWNER_TAG);
   }
-  const id = String(idText || "").replace(/\s/g, "");
-  if (!/^\d{3,}$/.test(id)) return sendKb(chatId, "🆔 <b>UID theek nahi.</b>\nAise bhejein:\n<code>/like 123456789</code>", own ? MENU : RM_KB);
-  await doLike(chatId, userId, id, own);
+  const p = parseRU(idText); const id = p.id; const region = p.region;
+  if (!/^\d{3,}$/.test(id)) return sendKb(chatId, "🆔 <b>UID theek nahi.</b>\nAise bhejein:\n<code>/like pk 123456789</code>\n(region + UID)", own ? MENU : RM_KB);
+  await doLike(chatId, userId, id, own, region);
 }
 // ===== router =====
 const _text = ((msg && msg.text) || "").trim();
@@ -290,11 +307,19 @@ try {
     // /like sab ke liye
     if (cmd === "like") {
       await likeFlow(chat.id, _uid, _ctype, arg);
+    } else if (_text === B_HELP) {
+      await showHelp(chat.id);
+    } else if (_text === B_ADMIN) {
+      if (own) { await setState(_uid, ""); await ownerPanel(chat.id); }
+      else await sendKb(chat.id, "⛔ Ye option sirf <b>admin</b> ke liye hai.", SIMPLE_USER);
+    } else if (cmd === "start") {
+      await setState(_uid, "");
+      if (_ctype === "private") await simplePanel(chat.id, own);
+      else await likeFlow(chat.id, _uid, _ctype, "");
     } else if (own) {
       // ---- OWNER ----
-      if (cmd === "start") { await setState(_uid, ""); await ownerPanel(chat.id); }
-      else if (_text === B_CANCEL) { await setState(_uid, ""); await ownerPanel(chat.id); }
-      else if (_text === B_SENDLIKE) { await setState(_uid, "s_uid"); await sendKb(chat.id, "📤 <b>Send Likes</b>\nPlayer UID bhejein (number):", WIZ_KB); }
+      if (_text === B_CANCEL) { await setState(_uid, ""); await ownerPanel(chat.id); }
+      else if (_text === B_SENDLIKE) { await setState(_uid, "s_uid"); await sendKb(chat.id, "📤 <b>Send Likes</b>\nRegion + UID bhejein:\n<code>pk 123456789</code>\n(ya sirf UID)", WIZ_KB); }
       else if (_text === B_UIDS) { await setState(_uid, ""); await showUids(chat.id); }
       else if (_text === B_TESTAPI) { if (!(await getApiUrl())) { await sendKb(chat.id, "⚠️ Pehle 🔧 Set API.", MENU); } else { await setState(_uid, "t_uid"); await sendKb(chat.id, "🧪 Test UID bhejein (number):", WIZ_KB); } }
       else if (_text === B_SETAPI) { await setState(_uid, "set_api"); await sendKb(chat.id, "🔧 <b>Set API</b>\nPoori API URL bhejein. <code>uid=</code>/<code>key=</code> khaali chhor dein (ya {uid}/{key}).\nMisaal: <code>https://site.com/like?uid=&key=&region=pk</code>", WIZ_KB); }
@@ -309,8 +334,8 @@ try {
         const st = await getState(_uid);
         if (st === "set_api") { await setApiUrl(_text.replace(/\s/g, "")); await setState(_uid, ""); await sendKb(chat.id, "✅ API set.\n<code>" + esc(maskUrl(_text.replace(/\s/g, ""))) + "</code>\nAb 🔑 Set Key karein (agar ki hai).", MENU); }
         else if (st === "set_key") { await setApiKey(_text.trim()); await setState(_uid, ""); await sendKb(chat.id, "✅ Key set: <code>" + esc(maskKey(_text.trim())) + "</code>", MENU); }
-        else if (st === "s_uid") { const id = _text.replace(/\s/g, ""); if (!/^\d{3,}$/.test(id)) { await sendKb(chat.id, "UID number me bhejein:", WIZ_KB); } else { await setState(_uid, ""); await doLike(chat.id, _uid, id, true); } }
-        else if (st === "t_uid") { const id = _text.replace(/\s/g, ""); if (!/^\d{3,}$/.test(id)) { await sendKb(chat.id, "UID number me bhejein:", WIZ_KB); } else { await setState(_uid, ""); await doLike(chat.id, _uid, id, true); } }
+        else if (st === "s_uid") { const p = parseRU(_text); if (!/^\d{3,}$/.test(p.id)) { await sendKb(chat.id, "UID aise bhejein: <code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); } else { await setState(_uid, ""); await doLike(chat.id, _uid, p.id, true, p.region); } }
+        else if (st === "t_uid") { const p = parseRU(_text); if (!/^\d{3,}$/.test(p.id)) { await sendKb(chat.id, "UID aise bhejein: <code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); } else { await setState(_uid, ""); await doLike(chat.id, _uid, p.id, true, p.region); } }
         else if (st === "fg") { await fgroupsCmd(chat.id, _uid, _text); }
         else if (st === "ap") { await approvalsCmd(chat.id, _uid, _text); }
         else if (st === "setlimit") {
@@ -337,14 +362,8 @@ try {
         }
         else if (isCmd) { await ownerPanel(chat.id); }
       }
-    } else {
-      // ---- MEMBER ----
-      if (cmd === "start") {
-        if (_ctype === "private") { const fj = await getFjoin(); await sendKb(chat.id, "🎁 <b>" + BRAND + "</b> — FREE FIRE LIKES\n" + LINE + "\n\n① Neeche official channel + group <b>join</b> karein 👇\n② Apne <b>approved group</b> me <code>/like &lt;uid&gt;</code> bhejein\n\n📊 Daily limit: <b>" + DAILY_LIMIT + "</b> likes\n🤝 ᴅᴍ: " + OWNER_TAG, joinKb(fj)); }
-        else { await likeFlow(chat.id, _uid, _ctype, ""); }
-      }
-      // member ke baaki messages ignore (spam na ho)
     }
+    // member ke baaki messages ignore (spam na ho)
   }
 } catch (e) {
   try { if (isOwner(_uid)) await Api.sendMessage({ chat_id: chat.id, text: "⚠️ Bot error: " + String((e && (e.stack || e.message)) || e).slice(0, 900) }); } catch (e2) {}
