@@ -111,12 +111,10 @@ const BEFORE_KEYS = ["before", "likesbefore", "beforelikes", "likesbeforecommand
 const AFTER_KEYS = ["after", "likesafter", "afterlikes", "likesaftercommand", "aftercommand", "likeafter"];
 const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
 const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
-function timeoutAfter(ms) { return new Promise(function (res) { setTimeout(function () { res({ __timeout: true }); }, ms); }); }
 async function callRes(url, timeout) {
 const tmo = timeout || HTTP_TIMEOUT;
 try {
-const res = await Promise.race([HTTP.get(url, { timeout: tmo }), timeoutAfter(tmo + 1000)]);
-if (res && res.__timeout) return { ok: false, given: 0, err: "timeout (" + tmo + "ms) — API ne time par jawab nahi diya" };
+const res = await HTTP.get(url, { timeout: tmo });
 const raw = respRaw(res).slice(0, 1500);
 if (res && res.ok === false) return { ok: false, given: 0, err: "HTTP " + (res.status || "?"), raw: raw };
 const j = respJson(res);
