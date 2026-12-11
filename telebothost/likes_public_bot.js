@@ -303,7 +303,7 @@ try {
       else if (_text === B_RMAPI) { await setApiUrl(""); await setApiKey(""); await setState(_uid, ""); await sendKb(chat.id, "❌ API aur Key dono hata diye.", MENU); }
       else if (_text === B_FGROUPS) { await fgroupsPanel(chat.id, _uid); }
       else if (_text === B_APPROV) { await approvalsPanel(chat.id, _uid); }
-      else if (_text === B_SETLIMIT) { await setState(_uid, "setlimit"); await sendKb(chat.id, "🎚 <b>Set Limit</b>\n" + LINE + "\n\nUser ki <b>Chat ID</b> aur nayi <b>daily limit</b> bhejein:\n<code>123456789 10</code>\n\n(limit <b>0</b> = default " + DAILY_LIMIT + " par reset)", WIZ_KB); }
+      else if (_text === B_SETLIMIT) { await setState(_uid, "setlimit"); await sendKb(chat.id, "🎚 <b>Set / Change Limit</b>\n" + LINE + "\n\nUser ki <b>Chat ID</b> + value bhejein:\n\n<code>123456789 10</code> → limit = 10\n<code>123456789 +5</code> → 5 barhao\n<code>123456789 -3</code> → 3 ghatao\n<code>123456789 0</code> → remove (default " + DAILY_LIMIT + ")", WIZ_KB); }
       else if (_text === B_CLEAR) { await setUids([]); await setStats({ total: 0, todayDate: "", today: 0 }); await setState(_uid, ""); await sendKb(chat.id, "🧹 Stats/UIDs saaf.", MENU); }
       else {
         const st = await getState(_uid);
@@ -314,14 +314,25 @@ try {
         else if (st === "fg") { await fgroupsCmd(chat.id, _uid, _text); }
         else if (st === "ap") { await approvalsCmd(chat.id, _uid, _text); }
         else if (st === "setlimit") {
-          const mm = _text.trim().match(/(-?\d+)\s+(\d+)/);
-          if (!mm) { await sendKb(chat.id, "Format galat. Aise bhejein:\n<code>123456789 10</code>", WIZ_KB); }
+          const mm = _text.trim().match(/^(-?\d+)\s+([+-]?\d+)$/);
+          if (!mm) { await sendKb(chat.id, "Format galat:\n<code>123456789 10</code> / <code>+5</code> / <code>-3</code> / <code>0</code>", WIZ_KB); }
           else {
-            const tid = mm[1]; const lim = parseInt(mm[2], 10); const limits = await getLimits();
-            if (lim <= 0) { delete limits[tid]; } else { limits[tid] = lim; }
-            await setLimits(limits); await setState(_uid, "");
-            await sendKb(chat.id, "✅ <code>" + esc(tid) + "</code> ki daily limit ab <b>" + (lim <= 0 ? (DAILY_LIMIT + " (default)") : lim) + "</b>.", MENU);
-            if (lim > 0) { try { await Api.sendMessage({ chat_id: tid, text: "🎉 <b>Congratulations!</b>\n" + LINE + "\n\nAapki daily likes limit <b>barha</b> di gayi hai: <b>" + lim + "</b> per day.\n\nEnjoy! 🎁 — " + OWNER_TAG, parse_mode: "HTML" }); } catch (e) {} }
+            const tid = mm[1]; const raw = mm[2]; const limits = await getLimits();
+            const cur = (limits[tid] != null && !isNaN(Number(limits[tid]))) ? Number(limits[tid]) : DAILY_LIMIT;
+            const c0 = raw.charAt(0); let nl;
+            if (c0 === "+") nl = cur + parseInt(raw.slice(1), 10);
+            else if (c0 === "-") nl = cur - parseInt(raw.slice(1), 10);
+            else nl = parseInt(raw, 10);
+            await setState(_uid, "");
+            if (nl <= 0) {
+              delete limits[tid]; await setLimits(limits);
+              await sendKb(chat.id, "✅ <code>" + esc(tid) + "</code> ki limit <b>default (" + DAILY_LIMIT + ")</b> par reset.", MENU);
+              try { await Api.sendMessage({ chat_id: tid, text: "ℹ️ Aapki daily likes limit ab default <b>" + DAILY_LIMIT + "</b> per day hai. — " + OWNER_TAG, parse_mode: "HTML" }); } catch (e) {}
+            } else {
+              limits[tid] = nl; await setLimits(limits);
+              await sendKb(chat.id, "✅ <code>" + esc(tid) + "</code> ki daily limit ab <b>" + nl + "</b> (pehle " + cur + ").", MENU);
+              try { await Api.sendMessage({ chat_id: tid, text: "🎉 <b>Congratulations!</b>\n" + LINE + "\n\nAapki daily likes limit ab <b>" + nl + "</b> per day hai.\n\nEnjoy! 🎁 — " + OWNER_TAG, parse_mode: "HTML" }); } catch (e) {}
+            }
           }
         }
         else if (isCmd) { await ownerPanel(chat.id); }
