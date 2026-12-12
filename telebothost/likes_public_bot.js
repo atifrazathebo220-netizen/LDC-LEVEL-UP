@@ -4,11 +4,11 @@
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v48";
+const VER = "LC v49";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
-const HTTP_TIMEOUT = 12000;
+const HTTP_TIMEOUT = 13000;
 const DAILY_LIMIT = 2;
 const MAX_UIDS = 100;
 const MAX_GROUPS = 200;
@@ -124,7 +124,8 @@ async function callRes(url) {
   } catch (e) { return { ok: false, given: 0, err: String((e && e.message) || e).slice(0, 200) }; }
 }
 function tplSent(uid, r, statusLine) {
-  return "✅𝗦𝗘𝗡𝗧 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬 🎁\n✅ ɴᴀᴍᴇ: " + esc(r.name || "—") + "\n🆔 ᴜɪᴅ: " + esc(uid) + "\n🌍 ʀᴇɢɪᴏɴ: " + esc(r.region || "—") + "\n❄️ ʙᴇғᴏʀᴇ: " + (r.before != null ? r.before : "—") + "\n🧩 ɢɪᴠᴇɴ: " + (r.given || 0) + "\n🍁 ᴀғᴛᴇʀ: " + (r.after != null ? r.after : "—") + "\n" + LINE + "\n" + statusLine + "\n🤝 ᴅᴍ: " + OWNER_TAG;
+  const head = (r.given > 0) ? "✅𝗦𝗘𝗡𝗧 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬 🎁" : "ℹ️ <b>ALREADY MAXED</b> (0 added) 🎁";
+  return head + "\n✅ ɴᴀᴍᴇ: " + esc(r.name || "—") + "\n🆔 ᴜɪᴅ: " + esc(uid) + "\n🌍 ʀᴇɢɪᴏɴ: " + esc(r.region || "—") + "\n❄️ ʙᴇғᴏʀᴇ: " + (r.before != null ? r.before : "—") + "\n🧩 ɢɪᴠᴇɴ: " + (r.given || 0) + "\n🍁 ᴀғᴛᴇʀ: " + (r.after != null ? r.after : "—") + "\n" + LINE + "\n" + statusLine + "\n🤝 ᴅᴍ: " + OWNER_TAG;
 }
 // ===== force-join =====
 function joinKb(fj) {
@@ -228,6 +229,14 @@ async function doLike(chatId, userId, id, isOwn, region, ctype, showDebug) {
   const url = await buildUrl(id, region);
   const r = await callRes(url);
   await delMsg(chatId, pid); // "bhej raha hoon" message remove
+  // Request hi fail / timeout -> fake SENT mat dikhao, retry bolo
+  if (!r.ok) {
+    const okb = (isOwn && ctype === "private") ? MENU : (ctype === "private" ? RM_KB : undefined);
+    let et = "⏳ <b>Server Abhi Busy Hai</b>\n" + LINE + "\n\n🆔 UID: <code>" + esc(id) + "</code>\nThodi der baad dobara bhejein 🙏";
+    if (showDebug) et += "\n\n⚠️ <code>" + esc(r.err || "FAIL") + "</code>";
+    await sendKb(chatId, et, okb);
+    return false; // limit consume nahi hoga
+  }
   const got = ((r.given || 0) > 0 || r.before != null || r.after != null);
   let statusLine;
   if (isOwn) { statusLine = "♾️ ꜱᴛᴀᴛᴜꜱ: <b>Unlimited</b>"; }
