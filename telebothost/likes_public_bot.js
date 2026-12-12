@@ -4,7 +4,7 @@
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v56";
+const VER = "LC v57";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
