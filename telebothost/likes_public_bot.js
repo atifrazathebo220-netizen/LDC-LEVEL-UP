@@ -5,7 +5,7 @@
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v51";
+const VER = "LC v52";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
@@ -81,12 +81,12 @@ async function joinFooter(chatId) {
 async function fireLike(chatId, uidDisp, userId, isOwn, ctype, showDebug, url) {
   const pid = await sendKb(chatId, "🔄 <code>" + esc(uidDisp) + "</code> par <b>likes</b> bhej raha hoon... ⏳");
   try {
-    await HTTP.get({
+    HTTP.get({
       url: url,
       success: "/likeres",
       error: "/likeres",
       tbl_options: { chatId: String(chatId), pid: (pid || 0), uid: String(uidDisp), userId: String(userId), own: (isOwn ? 1 : 0), ctype: String(ctype), dbg: (showDebug ? 1 : 0) },
-      timeout: 60000
+      timeout: 15000
     });
   } catch (e) {
     try { await sendKb(chatId, "⏳ Server busy, thodi der baad dobara bhejein 🙏\n⚠️ <code>" + esc(String((e && e.message) || e).slice(0, 150)) + "</code>"); } catch (e2) {}
