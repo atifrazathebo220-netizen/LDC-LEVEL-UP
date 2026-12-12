@@ -222,21 +222,26 @@ async function likeFlow(chatId, userId, ctype, idText) {
   await doLike(chatId, id, userId, own, ctype, own, url);
 }
 // ===== router =====
-const _text = ((msg && msg.text) || "").trim();
-const _uid = user && user.id;
-const _ctype = (chat && chat.type) || "private";
-const _chatId = chat && chat.id;
-try {
+async function main() {
+  const msgObj = (typeof msg !== "undefined" && msg) ? msg : null;
+  const chatObj = (typeof chat !== "undefined" && chat) ? chat : null;
+  const userObj = (typeof user !== "undefined" && user) ? user : null;
+  const _text = ((msgObj && msgObj.text) || "").trim();
+  const _uid = userObj && userObj.id;
+  const _ctype = (chatObj && chatObj.type) || "private";
+  const _chatId = chatObj && chatObj.id;
   if (!_text || !_chatId) {
-    // service message (member add/left, photo) -> sirf group record karo, koi reply NAHI
-    try { if (chat) await recordGroup(chat); } catch (e) {}
-  } else {
+    // sticker/photo/member add/left/service -> group record karo, koi reply NAHI
+    try { if (chatObj) await recordGroup(chatObj); } catch (e) {}
+    return;
+  }
+  {
     const own = isOwner(_uid);
     const isCmd = _text.charAt(0) === "/";
     const cmd = isCmd ? _text.split(/\s+/)[0].slice(1).split("@")[0].toLowerCase() : "";
     const arg = isCmd ? _text.replace(/^\/\S+\s*/, "").trim() : "";
     if (_ctype !== "private") {
-      try { await recordGroup(chat); } catch (e) {}
+      try { await recordGroup(chatObj); } catch (e) {}
       if (cmd === "like") await likeFlow(_chatId, _uid, _ctype, arg);
       else if (cmd === "help") await showHelp(_chatId);
       else if (cmd === "start") await groupStart(_chatId);
@@ -297,6 +302,11 @@ try {
       }
     }
   }
-} catch (e) {
-  try { if (isOwner(_uid) && _ctype === "private" && _chatId) await Api.sendMessage({ chat_id: _chatId, text: "⚠️ Bot error (" + VER + "): " + String((e && (e.stack || e.message)) || e).slice(0, 900) }); } catch (e2) {}
+}
+try { await main(); } catch (e) {
+  try {
+    const u2 = (typeof user !== "undefined" && user) ? user : null;
+    const c2 = (typeof chat !== "undefined" && chat) ? chat : null;
+    if (u2 && c2 && c2.type === "private" && isOwner(u2.id)) await Api.sendMessage({ chat_id: c2.id, text: "⚠️ Bot error (" + VER + "): " + String((e && (e.stack || e.message)) || e).slice(0, 900) });
+  } catch (e2) {}
 }
