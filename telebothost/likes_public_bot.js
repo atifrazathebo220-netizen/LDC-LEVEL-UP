@@ -4,7 +4,7 @@
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v47";
+const VER = "LC v48";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
@@ -150,13 +150,10 @@ async function missingJoins(userId) {
   }
   return miss;
 }
-const B_VERIFY = "✅ Verify";
-const VERIFY_KB = { keyboard: [[{ text: B_VERIFY }]], resize_keyboard: true };
-async function joinPrompt(chatId, miss, isDM) {
-  const txt = "🔒 <b>Pehle Join Karein</b>\n" + LINE + "\n\nFree likes lene ke liye hamare official channel + group join karna zaroori hai 👇";
-  await sendKb(chatId, txt, joinKb(miss));
-  if (isDM) await sendKb(chatId, "✅ Join karne ke baad neeche <b>Verify</b> dabayein.", VERIFY_KB);
-  else await sendKb(chatId, "✅ Join karke dobara <code>/like &lt;region&gt; &lt;uid&gt;</code> bhejein.");
+async function joinFooter(chatId) {
+  const fj = await getFjoin();
+  if (!fj || !fj.length) return;
+  await sendKb(chatId, "📢 <b>Official Channel + Group Join Karein</b> 👇\n<i>(zyada free likes aur updates ke liye)</i>", joinKb(fj));
 }
 // ===== menus (owner panel) =====
 const B_SENDLIKE = "📤 Send Likes", B_UIDS = "🆔 My UIDs", B_TESTAPI = "🧪 Test API";
@@ -247,13 +244,12 @@ async function doLike(chatId, userId, id, isOwn, region, ctype, showDebug) {
   if (got) { try { await recordSend(id, r); } catch (e) {} }
   const kb = (isOwn && ctype === "private") ? MENU : (ctype === "private" ? RM_KB : undefined);
   await sendKb(chatId, t, kb);
+  if (!isOwn) { try { await joinFooter(chatId); } catch (e) {} } // result ke baad join reminder
   return got;
 }
 async function likeFlow(chatId, userId, ctype, idText) {
   const own = isOwner(userId);
   if (!own) {
-    const miss = await missingJoins(userId);
-    if (miss.length) return joinPrompt(chatId, miss, ctype === "private");
     const lim = await limitFor(userId);
     const used = await useCount(userId);
     if (used >= lim) return sendKb(chatId, "⚠️ <b>Daily Limit Reached</b>\n" + LINE + "\n\nAaj aap apni <b>" + lim + "</b> likes limit use kar chuke hain.\n\n📈 Limit barhane ke liye admin se raabta karein:\n👉 " + OWNER_TAG);
@@ -264,18 +260,17 @@ async function likeFlow(chatId, userId, ctype, idText) {
 }
 // ===== DM interfaces =====
 async function dmStart(chatId, userId, own) {
-  if (!own) {
-    const miss = await missingJoins(userId);
-    if (miss.length) return joinPrompt(chatId, miss, true);
-  }
   const txt = "🎁 <b>" + BRAND + "</b>\n" + LINE + "\n\n👑 Ye <b>Atif Raza BBC</b> ka official <b>Free Fire Likes</b> bot hai.\n\n✅ Aap daily <b>FREE LIKES</b> le sakte hain!\n\n📝 Aise bhejein:\n<code>/like pk 123456789</code>\n<i>(region + UID)</i>\n\n📊 Daily limit: <b>" + DAILY_LIMIT + "</b>\nℹ️ Madad: /help\n🤝 ᴅᴍ: " + OWNER_TAG;
-  await sendKb(chatId, txt, RM_KB);
+  await sendKb(chatId, txt, own ? MENU : RM_KB);
+  if (!own) await joinFooter(chatId); // start ke baad join reminder
 }
 async function showHelp(chatId) {
   await sendKb(chatId, "ℹ️ <b>HELP — Kaise Likes Lein</b>\n" + LINE + "\n\n📝 Command aise bhejein:\n\n<code>/like 123456789</code>\n<i>(sirf UID — region default PK)</i>\n\n<code>/like pk 123456789</code>\n<i>(region + UID)</i>\n\n📊 Har user ki daily limit: <b>" + DAILY_LIMIT + "</b>\n📈 Limit barhane ke liye: " + OWNER_TAG);
+  await joinFooter(chatId);
 }
 async function groupStart(chatId) {
   await sendKb(chatId, "🎁 <b>" + BRAND + "</b>\n" + LINE + "\n\n👑 Ye <b>Atif Raza BBC</b> ka official <b>Free Fire Likes</b> bot hai.\n\n✅ Yahan se daily <b>FREE LIKES</b> milti hain!\n\n📝 <code>/like pk 123456789</code>\nℹ️ Madad: /help\n🤝 ᴅᴍ: " + OWNER_TAG);
+  await joinFooter(chatId); // start ke baad join reminder
 }
 // ===== router =====
 const _text = ((msg && msg.text) || "").trim();
@@ -306,10 +301,6 @@ try {
       else if (cmd === "like") { await likeFlow(_chatId, _uid, _ctype, arg); }
       else if (cmd === "help") { await showHelp(_chatId); }
       else if (cmd === "start") { await setState(_uid, ""); await dmStart(_chatId, _uid, own); }
-      else if (_text === B_VERIFY) {
-        if (own) { await dmStart(_chatId, _uid, true); }
-        else { const miss = await missingJoins(_uid); if (miss.length) await joinPrompt(_chatId, miss, true); else { await sendKb(_chatId, "✅ <b>Verified!</b> Ab aap bot use kar sakte hain.", RM_KB); await dmStart(_chatId, _uid, false); } }
-      }
       else if (own) {
         // ---- OWNER admin panel (sirf panel buttons + wizard states) ----
         if (_text === B_CANCEL) { await setState(_uid, ""); await ownerPanel(_chatId); }
