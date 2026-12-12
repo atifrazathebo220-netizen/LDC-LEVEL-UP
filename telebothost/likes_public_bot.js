@@ -1,17 +1,17 @@
-// LEGEND CHEATS - Public Likes bot. TeleBotHost command: *   (MAIN command)
-// ZAROORI: ek aur command banao -> naam: likeres   (result callback)
-// Like async HTTP callback se jaata hai (plan-limit block nahi karti).
+// LEGEND CHEATS - Public Likes bot. TeleBotHost command: *   (SIRF YE EK COMMAND)
+// Ab koi 2nd command (likeres) ki zaroorat NAHI. Sab kuch yahin synchronous.
 // Group: sirf /start /help /like. DM: /start /help /like + /admin 313 (owner panel).
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v55";
+const VER = "LC v56";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
-const HTTP_TIMEOUT = 55000;
+const HTTP_TIMEOUT = 25000;
 const DAILY_LIMIT = 2;
 const MAX_GROUPS = 200;
+const MAX_UIDS = 100;
 const DEFAULT_FJOIN = [
   { title: "Official Channel", link: "https://t.me/atifbbcofc", chatId: "-1005913110207" },
   { title: "Official Likes Group", link: "https://t.me/+Pbl2MZzu56E1OTU0", chatId: "-5341776054" }
@@ -19,11 +19,24 @@ const DEFAULT_FJOIN = [
 function isOwner(uid) { return OWNERS.indexOf(String(uid)) !== -1; }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function pad(n) { return (n < 10 ? "0" : "") + n; }
+function numOr(v, d) { return (v == null || isNaN(Number(v))) ? d : Number(v); }
 function msgId(r) { if (!r) return null; if (r.message_id) return r.message_id; if (r.result && r.result.message_id) return r.result.message_id; return null; }
 function pkNow() { return new Date(Date.now() + TZ_OFFSET_MIN * 60000); }
 function pkHM(d) { return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()); }
 function pkDate(d) { return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
 function show12(hm) { const p = String(hm || "0:0").split(":"); let h = parseInt(p[0], 10); const min = p[1]; const ap = h >= 12 ? "PM" : "AM"; let hh = h % 12; if (hh === 0) hh = 12; return hh + ":" + min + " " + ap; }
+function normKey(k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function deepFind(obj, names, wantNum, depth) {
+  if (obj == null || depth > 6 || typeof obj !== "object") return undefined;
+  for (const k in obj) { try { if (names.indexOf(normKey(k)) !== -1) { const v = obj[k]; if (wantNum) { if (v !== "" && v != null && !isNaN(Number(v))) return Number(v); } else { if (v !== "" && v != null && typeof v !== "object") return v; } } } catch (e) {} }
+  for (const k in obj) { try { const r = deepFind(obj[k], names, wantNum, depth + 1); if (r !== undefined) return r; } catch (e) {} }
+  return undefined;
+}
+const GIVEN_KEYS = ["added", "given", "likesgiven", "givenlikes", "likesadded", "addedlikes", "likegiven", "gained", "likes", "likesgivenbyapi", "totallikesgiven", "likesgivenbybot"];
+const BEFORE_KEYS = ["before", "likesbefore", "beforelikes", "likesbeforecommand", "beforecommand", "likebefore"];
+const AFTER_KEYS = ["after", "likesafter", "afterlikes", "likesaftercommand", "aftercommand", "likeafter"];
+const NAME_KEYS = ["name", "playername", "playernickname", "nickname", "nick"];
+const REGION_KEYS = ["region", "country", "countrycode", "countryname"];
 async function sendKb(chatId, text, kb) {
   const p = { chat_id: chatId, text: text, parse_mode: "HTML", disable_web_page_preview: true };
   if (kb) p.reply_markup = kb;
@@ -47,6 +60,7 @@ async function getLimits() { return (await db.bot.get("limits", {})) || {}; }
 async function setLimits(o) { await db.bot.set("limits", o); }
 async function limitFor(userId) { const l = await getLimits(); const v = l[String(userId)]; return (v != null && !isNaN(Number(v))) ? Number(v) : DAILY_LIMIT; }
 async function useCount(userId) { const d = pkDate(pkNow()); return (await db.bot.get("u:" + userId + ":" + d, 0)) || 0; }
+async function useInc(userId) { const d = pkDate(pkNow()); const n = ((await db.bot.get("u:" + userId + ":" + d, 0)) || 0) + 1; try { await db.bot.set("u:" + userId + ":" + d, n, { ttl: 172800 }); } catch (e) { await db.bot.set("u:" + userId + ":" + d, n); } return n; }
 function setParam(url, names, val) {
   for (let i = 0; i < names.length; i++) { const re = new RegExp("([?&]" + names[i] + "=)[^&#]*", "i"); if (re.test(url)) return url.replace(re, "$1" + encodeURIComponent(val)); }
   return url + (url.indexOf("?") === -1 ? "?" : "&") + names[0] + "=" + encodeURIComponent(val);
@@ -68,31 +82,66 @@ function parseRU(text) {
 }
 function maskUrl(u) { u = String(u || ""); return u ? (u.length > 60 ? u.slice(0, 57) + "..." : u) : "— (set nahi)"; }
 function maskKey(k) { k = String(k || ""); if (!k) return "— (set nahi)"; return k.length <= 4 ? "****" : k.slice(0, 2) + "****" + k.slice(-2); }
-function joinKb(fj) {
-  const rows = [];
-  for (let i = 0; i < fj.length; i++) rows.push([{ text: "➕ " + (fj[i].title || "Join"), url: fj[i].link }]);
-  return { inline_keyboard: rows };
+function joinKb(fj) { const rows = []; for (let i = 0; i < fj.length; i++) rows.push([{ text: "➕ " + (fj[i].title || "Join"), url: fj[i].link }]); return { inline_keyboard: rows }; }
+async function joinFooter(chatId) { const fj = await getFjoin(); if (!fj || !fj.length) return; await sendKb(chatId, "📢 <b>Official Channel + Group Join Karein</b> 👇\n<i>(zyada free likes aur updates ke liye)</i>", joinKb(fj)); }
+async function recordSend(uid, given, name, region, after) {
+  const st = await getStats(); const today = pkDate(pkNow());
+  st.total = (st.total || 0) + (given || 0);
+  if (st.todayDate !== today) { st.todayDate = today; st.today = 0; }
+  st.today = (st.today || 0) + (given || 0);
+  await setStats(st);
+  let uids = await getUids(); let found = null;
+  for (let i = 0; i < uids.length; i++) if (uids[i].uid === uid) found = uids[i];
+  if (!found) { found = { uid: uid, name: "", region: "", totalGiven: 0, count: 0 }; uids.unshift(found); }
+  if (name) found.name = name; if (region) found.region = region;
+  found.totalGiven = (found.totalGiven || 0) + (given || 0);
+  found.count = (found.count || 0) + 1; if (after != null) found.after = after;
+  if (uids.length > MAX_UIDS) uids = uids.slice(0, MAX_UIDS);
+  await setUids(uids);
 }
-async function joinFooter(chatId) {
-  const fj = await getFjoin();
-  if (!fj || !fj.length) return;
-  await sendKb(chatId, "📢 <b>Official Channel + Group Join Karein</b> 👇\n<i>(zyada free likes aur updates ke liye)</i>", joinKb(fj));
-}
-// ===== async like fire -> result "likeres" command deta hai =====
-async function fireLike(chatId, uidDisp, userId, isOwn, ctype, showDebug, url) {
+// ===== SYNCHRONOUS like =====
+async function doLike(chatId, uidDisp, userId, isOwn, ctype, showDebug, url) {
   const pid = await sendKb(chatId, "🔄 <code>" + esc(uidDisp) + "</code> par <b>likes</b> bhej raha hoon... ⏳");
-  try {
-    HTTP.get({
-      url: url,
-      success: "/likeres",
-      error: "/likeres",
-      tbl_options: { chatId: String(chatId), pid: (pid || 0), uid: String(uidDisp), userId: String(userId), own: (isOwn ? 1 : 0), ctype: String(ctype), dbg: (showDebug ? 1 : 0) },
-      timeout: HTTP_TIMEOUT
-    });
-  } catch (e) {
-    try { await Api.deleteMessage({ chat_id: chatId, message_id: pid }); } catch (e2) {}
-    try { await sendKb(chatId, "⏳ Server busy, thodi der baad dobara bhejein 🙏", (isOwn && ctype === "private") ? MENU : (ctype === "private" ? RM_KB : undefined)); } catch (e3) {}
+  let res = null;
+  try { res = await HTTP.get(url, { timeout: HTTP_TIMEOUT }); } catch (e) { res = null; }
+  if (pid) { try { await Api.deleteMessage({ chat_id: chatId, message_id: pid }); } catch (e) {} }
+  const ownKb = (isOwn && ctype === "private") ? MENU : (ctype === "private" ? RM_KB : undefined);
+  let raw = "";
+  let j = null;
+  if (res) { if (res.data && typeof res.data === "object") j = res.data; if (typeof res.content !== "undefined" && res.content != null) raw = String(res.content); }
+  if (!j && raw) { try { j = JSON.parse(raw); } catch (e) {} }
+  let given, before, after, name, region;
+  if (j) {
+    given = deepFind(j, GIVEN_KEYS, true, 0);
+    before = deepFind(j, BEFORE_KEYS, true, 0);
+    after = deepFind(j, AFTER_KEYS, true, 0);
+    if (given == null && before != null && after != null) given = after - before;
+    name = deepFind(j, NAME_KEYS, false, 0);
+    region = deepFind(j, REGION_KEYS, false, 0);
   }
+  const got = ((given != null && given > 0) || before != null || after != null);
+  if (!got && !j) {
+    let et = "⏳ <b>Server Abhi Busy Hai</b>\n" + LINE + "\n\n🆔 UID: <code>" + esc(uidDisp) + "</code>\nThodi der baad dobara bhejein 🙏";
+    if (showDebug) { const ec = res ? (res.status + (res.error && res.error.code ? " / " + res.error.code : "")) : "NO RESPONSE"; et += "\n\n⚠️ <code>" + esc(String(ec)) + "</code>"; if (raw) et += "\n<code>" + esc(raw.slice(0, 500)) + "</code>"; }
+    await sendKb(chatId, et, ownKb);
+    return;
+  }
+  const g = numOr(given, 0);
+  let statusLine;
+  if (isOwn) { statusLine = "♾️ ꜱᴛᴀᴛᴜꜱ: <b>Unlimited</b>"; }
+  else {
+    const lim = await limitFor(userId);
+    let used = await useCount(userId);
+    if (got) used = await useInc(userId);
+    const rem = Math.max(0, lim - used);
+    statusLine = "📊 ʀᴇᴍᴀɪɴɪɴɢ ᴛᴏᴅᴀʏ: <b>" + rem + " / " + lim + "</b>";
+  }
+  const head = (g > 0) ? "✅𝗦𝗘𝗡𝗧 𝗦𝗨𝗖𝗖𝗘𝗦𝗦𝗙𝗨𝗟𝗟𝗬 🎁" : "ℹ️ <b>ALREADY MAXED</b> (0 added) 🎁";
+  let t = head + "\n✅ ɴᴀᴍᴇ: " + esc(name || "—") + "\n🆔 ᴜɪᴅ: " + esc(uidDisp) + "\n🌍 ʀᴇɢɪᴏɴ: " + esc(region || "—") + "\n❄️ ʙᴇғᴏʀᴇ: " + (before != null ? before : "—") + "\n🧩 ɢɪᴠᴇɴ: " + g + "\n🍁 ᴀғᴛᴇʀ: " + (after != null ? after : "—") + "\n" + LINE + "\n" + statusLine + "\n🤝 ᴅᴍ: " + OWNER_TAG;
+  if (showDebug && (g === 0 || before == null || after == null) && raw) t += "\n\n<i>API response (debug):</i>\n<code>" + esc(raw.slice(0, 600)) + "</code>";
+  if (got) { try { await recordSend(uidDisp, g, name, region, after); } catch (e) {} }
+  await sendKb(chatId, t, ownKb);
+  if (!isOwn) await joinFooter(chatId);
 }
 // ===== menus (owner panel) =====
 const B_SENDLIKE = "📤 Send Likes", B_UIDS = "🆔 My UIDs", B_TESTAPI = "🧪 Test API";
@@ -129,7 +178,7 @@ async function showUids(chatId) {
 }
 async function viewGroups(chatId) {
   const gr = await getGroups(); const ids = Object.keys(gr);
-  if (!ids.length) return sendKb(chatId, "📢 <b>Active Groups</b>\n\nAbhi tak koi group record nahi hua.\n(Bot jis group me message dekhta hai wo yahan aayega.)", MENU);
+  if (!ids.length) return sendKb(chatId, "📢 <b>Active Groups</b>\n\nAbhi tak koi group record nahi hua.\n(Bot ko group me add karein / wahan koi message aaye to yahan aa jayega.)", MENU);
   let body = "📢 <b>Active Groups</b> (" + ids.length + ")\n" + LINE + "\n";
   for (let i = 0; i < ids.length && i < 40; i++) {
     const g = gr[ids[i]];
@@ -170,7 +219,7 @@ async function likeFlow(chatId, userId, ctype, idText) {
   const p = parseRU(idText); const id = p.id; const region = p.region;
   if (!/^\d{3,}$/.test(id)) return sendKb(chatId, "🆔 <b>UID theek nahi.</b>\nAise bhejein:\n<code>/like pk 123456789</code>\n(region + UID)");
   const url = await buildUrl(id, region);
-  await fireLike(chatId, id, userId, own, ctype, own, url);
+  await doLike(chatId, id, userId, own, ctype, own, url);
 }
 // ===== router =====
 const _text = ((msg && msg.text) || "").trim();
@@ -179,7 +228,8 @@ const _ctype = (chat && chat.type) || "private";
 const _chatId = chat && chat.id;
 try {
   if (!_text || !_chatId) {
-    // service message (member add/left, photo, etc) -> bilkul chup raho
+    // service message (member add/left, photo) -> sirf group record karo, koi reply NAHI
+    try { if (chat) await recordGroup(chat); } catch (e) {}
   } else {
     const own = isOwner(_uid);
     const isCmd = _text.charAt(0) === "/";
@@ -215,8 +265,8 @@ try {
           else if (st === "set_key") { await setApiKey(_text.trim()); await setState(_uid, ""); await sendKb(_chatId, "✅ Key set: <code>" + esc(maskKey(_text.trim())) + "</code>", MENU); }
           else if (st === "t_api") { if (!/^https?:\/\//i.test(_text)) { await sendKb(_chatId, "❌ Galat URL. http/https wali URL bhejein.", WIZ_KB); } else { await db.bot.set("tturl:" + _uid, _text.replace(/\s/g, "")); await setState(_uid, "t_key"); await sendKb(_chatId, "🧪 <b>Test API</b> (step 2/3)\n\nIs API ki <b>Key</b> bhejein.\n(agar key nahi hai to <code>-</code> bhejein)", WIZ_KB); } }
           else if (st === "t_key") { const k = _text.trim() === "-" ? "" : _text.trim(); await db.bot.set("ttkey:" + _uid, k); await setState(_uid, "t_uid"); await sendKb(_chatId, "🧪 <b>Test API</b> (step 3/3)\n\nTest <b>UID</b> bhejein:\n<code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); }
-          else if (st === "t_uid") { const p = parseRU(_text); if (!/^\d{3,}$/.test(p.id)) { await sendKb(_chatId, "UID aise bhejein: <code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); } else { const tu = (await db.bot.get("tturl:" + _uid, "")) || await getApiUrl(); const tk = (await db.bot.get("ttkey:" + _uid, "")); await setState(_uid, ""); const url = buildFrom(tu, tk, p.id, p.region); await fireLike(_chatId, p.id, _uid, true, "private", true, url); } }
-          else if (st === "s_uid") { const p = parseRU(_text); if (!/^\d{3,}$/.test(p.id)) { await sendKb(_chatId, "UID aise bhejein: <code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); } else { await setState(_uid, ""); const url = await buildUrl(p.id, p.region); await fireLike(_chatId, p.id, _uid, true, "private", true, url); } }
+          else if (st === "t_uid") { const p = parseRU(_text); if (!/^\d{3,}$/.test(p.id)) { await sendKb(_chatId, "UID aise bhejein: <code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); } else { const tu = (await db.bot.get("tturl:" + _uid, "")) || await getApiUrl(); const tk = (await db.bot.get("ttkey:" + _uid, "")); await setState(_uid, ""); const url = buildFrom(tu, tk, p.id, p.region); await doLike(_chatId, p.id, _uid, true, "private", true, url); } }
+          else if (st === "s_uid") { const p = parseRU(_text); if (!/^\d{3,}$/.test(p.id)) { await sendKb(_chatId, "UID aise bhejein: <code>pk 123456789</code> ya sirf <code>123456789</code>", WIZ_KB); } else { await setState(_uid, ""); const url = await buildUrl(p.id, p.region); await doLike(_chatId, p.id, _uid, true, "private", true, url); } }
           else if (st === "setlimit") {
             const mm = _text.trim().match(/^(-?\d+)\s+([+-]?\d+)$/);
             if (!mm) { await sendKb(_chatId, "Format galat:\n<code>123456789 10</code> / <code>+5</code> / <code>-3</code> / <code>0</code>", WIZ_KB); }
