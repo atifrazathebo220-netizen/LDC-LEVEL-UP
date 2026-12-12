@@ -4,11 +4,11 @@
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v53";
+const VER = "LC v54";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
-const HTTP_TIMEOUT = 14000;
+const HTTP_TIMEOUT = 45000;
 const DAILY_LIMIT = 2;
 const MAX_UIDS = 100;
 const MAX_GROUPS = 200;
