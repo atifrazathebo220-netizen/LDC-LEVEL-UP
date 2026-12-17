@@ -4,7 +4,7 @@
 const OWNERS = ["7960731102", "7267155725"];
 const ADMIN_CODE = "313";
 const OWNER_TAG = "@Atifrazabbc";
-const VER = "LC v57";
+const VER = "LC v58";
 const BRAND = "𝐋𝐄𝐆𝐄𝐍𝐃 𝐂𝐇𝐄𝐀𝐓𝐒";
 const LINE = "━━━━━━━━━━━━━━";
 const TZ_OFFSET_MIN = 300;
@@ -100,12 +100,22 @@ async function recordSend(uid, given, name, region, after) {
   await setUids(uids);
 }
 // ===== SYNCHRONOUS like =====
+async function finishMsg(chatId, pid, text, isOwn, ctype) {
+  const ownKb = (isOwn && ctype === "private") ? MENU : (ctype === "private" ? RM_KB : undefined);
+  if (isOwn && ctype === "private") {
+    if (pid) { try { await Api.deleteMessage({ chat_id: chatId, message_id: pid }); } catch (e) {} }
+    await sendKb(chatId, text, ownKb);
+    return;
+  }
+  // member/group: progress message ko EDIT kar do (1 call kam = tez)
+  let ok = false;
+  if (pid) { try { const r = await Api.editMessageText({ chat_id: chatId, message_id: pid, text: text, parse_mode: "HTML", disable_web_page_preview: true }); ok = !(r && r.ok === false); } catch (e) {} }
+  if (!ok) { if (pid) { try { await Api.deleteMessage({ chat_id: chatId, message_id: pid }); } catch (e) {} } await sendKb(chatId, text, ownKb); }
+}
 async function doLike(chatId, uidDisp, userId, isOwn, ctype, showDebug, url) {
   const pid = await sendKb(chatId, "🔄 <code>" + esc(uidDisp) + "</code> par <b>likes</b> bhej raha hoon... ⏳");
   let res = null;
   try { res = await HTTP.get(url, { timeout: HTTP_TIMEOUT }); } catch (e) { res = null; }
-  if (pid) { try { await Api.deleteMessage({ chat_id: chatId, message_id: pid }); } catch (e) {} }
-  const ownKb = (isOwn && ctype === "private") ? MENU : (ctype === "private" ? RM_KB : undefined);
   let raw = "";
   let j = null;
   if (res) { if (res.data && typeof res.data === "object") j = res.data; if (typeof res.content !== "undefined" && res.content != null) raw = String(res.content); }
@@ -123,7 +133,7 @@ async function doLike(chatId, uidDisp, userId, isOwn, ctype, showDebug, url) {
   if (!got && !j) {
     let et = "⏳ <b>Server Abhi Busy Hai</b>\n" + LINE + "\n\n🆔 UID: <code>" + esc(uidDisp) + "</code>\nThodi der baad dobara bhejein 🙏";
     if (showDebug) { const ec = res ? (res.status + (res.error && res.error.code ? " / " + res.error.code : "")) : "NO RESPONSE"; et += "\n\n⚠️ <code>" + esc(String(ec)) + "</code>"; if (raw) et += "\n<code>" + esc(raw.slice(0, 500)) + "</code>"; }
-    await sendKb(chatId, et, ownKb);
+    await finishMsg(chatId, pid, et, isOwn, ctype);
     return;
   }
   const g = numOr(given, 0);
@@ -140,7 +150,7 @@ async function doLike(chatId, uidDisp, userId, isOwn, ctype, showDebug, url) {
   let t = head + "\n✅ ɴᴀᴍᴇ: " + esc(name || "—") + "\n🆔 ᴜɪᴅ: " + esc(uidDisp) + "\n🌍 ʀᴇɢɪᴏɴ: " + esc(region || "—") + "\n❄️ ʙᴇғᴏʀᴇ: " + (before != null ? before : "—") + "\n🧩 ɢɪᴠᴇɴ: " + g + "\n🍁 ᴀғᴛᴇʀ: " + (after != null ? after : "—") + "\n" + LINE + "\n" + statusLine + "\n🤝 ᴅᴍ: " + OWNER_TAG;
   if (showDebug && (g === 0 || before == null || after == null) && raw) t += "\n\n<i>API response (debug):</i>\n<code>" + esc(raw.slice(0, 600)) + "</code>";
   if (got) { try { await recordSend(uidDisp, g, name, region, after); } catch (e) {} }
-  await sendKb(chatId, t, ownKb);
+  await finishMsg(chatId, pid, t, isOwn, ctype);
   if (!isOwn) await joinFooter(chatId);
 }
 // ===== menus (owner panel) =====
@@ -294,11 +304,13 @@ async function main() {
               }
             }
           }
+          else if (/^([a-zA-Z]{2,5}\s+)?\d{3,}$/.test(_text)) { const pp = parseRU(_text); const url = await buildUrl(pp.id, pp.region); await doLike(_chatId, pp.id, _uid, true, "private", true, url); }
           else { await dmStart(_chatId, true); }
         }
       }
       else {
-        await dmStart(_chatId, false);
+        if (/^([a-zA-Z]{2,5}\s+)?\d{3,}$/.test(_text)) { await likeFlow(_chatId, _uid, _ctype, _text); }
+        else { await dmStart(_chatId, false); }
       }
     }
   }
