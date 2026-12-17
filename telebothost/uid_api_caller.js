@@ -10,12 +10,13 @@ const APIS = [
 ];
 const UID_KEYS = ["uid", "player_id", "playerid", "player", "id"];
 const ADMINS = ["7267155725", "7960731102"];
-const THREADS = 8;
-const DELAY_MS = 10;
+const DEFAULT_COUNT = 10;   // UID dete hi itni baar har API call hoti hai (badalne ke liye /run 50)
+const THREADS = 5;          // gentle parallel
+const DELAY_MS = 5;         // chhoti delay — aaram se search
 const RUN_LIMIT_MS = 25000;
 const MAX_CHAINS = 2000;
 const ALIVE_MS = 20000;
-const JOB_VERSION = 8;
+const JOB_VERSION = 9;
 const PROGRESS_MS = 2500;
 const MAX_SHOW = 15;
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -24,9 +25,9 @@ function isAdmin(id) { return ADMINS.indexOf(String(id)) >= 0; }
 const B_UID = "🆔 UID", B_START = "🚀 Start", B_STOP = "⏹ Stop", B_TEST = "🧪 Test", B_HELP = "❓ Help";
 const MENU = { keyboard: [[{ text: B_UID }, { text: B_START }], [{ text: B_STOP }, { text: B_TEST }], [{ text: B_HELP }]], resize_keyboard: true };
 const HELP = "<b>LEGEND CHEATS — UID API Caller</b>\n\n" +
-  "1️⃣ 🆔 UID dabayein → player UID bhejein.\n" +
-  "2️⃣ 🚀 Start dabayein → count likhein.\n" +
-  "3️⃣ 🧪 Test se dekh lo API jawab de rahi hai ya nahi.\n\n" +
+  "1️⃣ 🆔 UID dabayein → player UID bhejein → search khud shuru.\n" +
+  "2️⃣ % live dikhta rahega.\n" +
+  "Zyada count chahiye to: /run 50\n\n" +
   "Commands: /uid 123 · /run 100 · /test · /stop";
 const T_UID = "🆔 Player UID bhejein (jaise 123456789):";
 const T_COUNT = "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):";
@@ -222,9 +223,8 @@ async function onText(chatId, uid, text) {
     await setUid(chatId, n);
     await setState(uid, "");
     if (est.indexOf("uid_then_start:") === 0) { const c = parseInt(est.split(":")[1], 10); if (c >= 1) return startJob(chatId, c); }
-    await send(chatId, "✅ UID set: <b>" + esc(n) + "</b>", MENU);
-    await setState(uid, "count");
-    return send(chatId, T_COUNT);
+    await send(chatId, "✅ UID set: <b>" + esc(n) + "</b> — ab search shuru...", MENU);
+    return startJob(chatId, DEFAULT_COUNT);
   }
   if (est === "count" && text.charAt(0) !== "/") {
     const num = parseInt(text.replace(/,/g, ""), 10);
@@ -239,7 +239,7 @@ async function onText(chatId, uid, text) {
     if (cmd === "start") return menu(chatId);
     if (cmd === "uid") {
       const n = cleanUid(arg);
-      if (n) { await setUid(chatId, n); return send(chatId, "✅ UID set: <b>" + esc(n) + "</b>", MENU); }
+      if (n) { await setUid(chatId, n); await send(chatId, "✅ UID set: <b>" + esc(n) + "</b> — search shuru...", MENU); return startJob(chatId, DEFAULT_COUNT); }
       await setState(uid, "uid"); return send(chatId, T_UID);
     }
     if (cmd === "run") {
@@ -254,9 +254,8 @@ async function onText(chatId, uid, text) {
   const maybe = cleanUid(text);
   if (maybe && maybe.length >= 3) {
     await setUid(chatId, maybe);
-    await send(chatId, "✅ UID set: <b>" + esc(maybe) + "</b>", MENU);
-    await setState(uid, "count");
-    return send(chatId, T_COUNT);
+    await send(chatId, "✅ UID set: <b>" + esc(maybe) + "</b> — ab search shuru...", MENU);
+    return startJob(chatId, DEFAULT_COUNT);
   }
   return send(chatId, HELP, MENU);
 }
@@ -265,7 +264,7 @@ async function onButton(chatId, uid, data) {
   if (data === "start") {
     const u = await getUid(chatId);
     if (!u) { await setState(uid, "uid"); return send(chatId, "Pehle 🆔 UID bhejein:\n\n" + T_UID); }
-    await setState(uid, "count"); return send(chatId, T_COUNT);
+    await setState(uid, ""); return startJob(chatId, DEFAULT_COUNT);
   }
   if (data === "stop") return stopJob(chatId);
   if (data === "test") return testApis(chatId);
