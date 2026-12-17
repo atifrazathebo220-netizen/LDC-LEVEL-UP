@@ -2,9 +2,12 @@
 // APIS list mein apni API daalein. {uid} / PLAYER_UID / uid= khud fill ho jata hai.
 // count = SUCCESSFUL calls; fail hui call retry hoti hai jab tak har API ke count success na ho (100%).
 const APIS = [
-  "https://legendcheats.ai.studio/api/raw-json?uid=PLAYER_UID&region=pk&key=PASTE_YOUR_KEY_HERE",
-  // aur API yahan add karein — har ek nayi line par, quotes ke andar, aakhir mein comma:
-  // "https://doosri-api.com/info?uid=PLAYER_UID&region=pk&key=XXXX",
+  // Yahan apni APIs daalein — quotes ("") ke andar. {uid}/PLAYER_UID/uid= khud fill ho jayega.
+  "",
+  "",
+  "",
+  "",
+  "",
 ];
 const UID_KEYS = ["uid", "player_id", "playerid", "player", "id"];
 const ADMINS = ["7267155725", "7960731102"];
