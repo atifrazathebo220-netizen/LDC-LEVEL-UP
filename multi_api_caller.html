@@ -96,8 +96,8 @@
     <h2>2. Count &amp; settings</h2>
     <div class="grid3">
       <div>
-        <label for="count">Count per API (unlimited)</label>
-        <input id="count" type="number" min="1" value="10">
+        <label for="count">Success per API (fail → retry)</label>
+        <input id="count" type="number" min="1" value="10" inputmode="numeric" autocomplete="off">
       </div>
       <div>
         <label for="threads">Parallel requests</label>
@@ -107,7 +107,7 @@
       </div>
       <div>
         <label for="delay">Delay between calls (ms)</label>
-        <input id="delay" type="number" min="0" max="10000" value="100">
+        <input id="delay" type="number" min="0" max="10000" value="100" inputmode="numeric" autocomplete="off">
       </div>
     </div>
     <div class="actions">
@@ -261,18 +261,19 @@
 
   function updateApiUI(a, count, last) {
     const m = a.el;
-    m.querySelector(".bar > i").style.width = (a.done / count * 100) + "%";
-    m.querySelector(".c").textContent = `${a.done} / ${count}`;
-    m.querySelector(".ok").textContent = `✔ ${a.ok}`;
-    m.querySelector(".err").textContent = `✖ ${a.err}`;
+    const pct = count ? Math.min(100, a.ok / count * 100) : 0;
+    m.querySelector(".bar > i").style.width = pct + "%";
+    m.querySelector(".c").textContent = `✔ ${a.ok} / ${count}`;
+    m.querySelector(".ok").textContent = a.failedOut ? "gave up" : (a.ok >= count ? "done ✅" : "running");
+    m.querySelector(".err").textContent = `✖ ${a.err} fail` + (a.attempts ? ` · ${a.attempts} tries` : "");
     if (last) m.querySelector(".last").textContent = last;
   }
 
   function updateTotal() {
-    const pct = totalJobs ? Math.floor(doneJobs / totalJobs * 100) : 0;
+    const pct = totalJobs ? Math.floor(okJobs / totalJobs * 100) : 0;
     $("pct").textContent = pct + "%";
     $("totalBar").style.width = pct + "%";
-    $("done").textContent = `${doneJobs} / ${totalJobs}`;
+    $("done").textContent = `✔ ${okJobs} / ${totalJobs}`;
     $("okCount").textContent = `✔ ${okJobs}`;
     $("errCount").textContent = `✖ ${errJobs}`;
     document.title = running ? `${pct}% · LDC Multi API` : "LDC Multi API Caller";
@@ -315,43 +316,68 @@
     const threads = parseInt($("threads").value, 10) || 5;
     const delay = Math.max(0, parseInt($("delay").value, 10) || 0);
 
-    if (!confirm(`Call ${apis.length} API(s) × ${count} times = ${apis.length * count} requests?`)) return;
+    const maxFailPerApi = Math.max(30, count * 4);  // retry cap: fail itni baar hui to us API ko chhod do (infinite loop na ho)
+
+    if (!confirm(`Har API ke ${count} SUCCESSFUL call (fail hui to retry). Target = ${apis.length * count} success. Start?`)) return;
 
     // reset
     running = true; stopFlag = false;
     totalJobs = apis.length * count; doneJobs = okJobs = errJobs = 0;
-    apis.forEach(a => { a.done = a.ok = a.err = 0; a.noCors = false; updateApiUI(a, count, ""); });
+    apis.forEach(a => { a.done = a.ok = a.err = a.attempts = 0; a.noCors = false; a.inflight = 0; a.failedOut = false; updateApiUI(a, count, ""); });
     $("startBtn").disabled = true; $("stopBtn").disabled = false; $("addBtn").disabled = true;
     startedAt = Date.now();
     timer = setInterval(() => { $("elapsed").textContent = Math.round((Date.now() - startedAt) / 1000) + "s"; }, 500);
     updateTotal();
-    log(`Started: ${apis.length} API(s) × ${count} = ${totalJobs} calls, ${threads} parallel`);
+    log(`Started: har API ${count} SUCCESS × ${apis.length} API = ${totalJobs} target, ${threads} parallel, fail par retry`);
 
-    // job queue: interleave APIs so all of them progress together
-    // (uses a counter instead of a pre-built list, so huge counts don't use extra memory)
-    let next = 0;
+    // sirf SUCCESS count hoti hai. fail hui call retry hoti hai jab tak API ke `count` success na ho jayein.
+    let rr = 0;
+    function pickApi() {
+      for (let k = 0; k < apis.length; k++) {
+        const a = apis[(rr++) % apis.length];
+        if (a.failedOut) continue;
+        if ((a.ok + a.inflight) < count) return a;   // abhi aur success chahiye (in-flight bhi gino)
+      }
+      return null;
+    }
 
     async function worker() {
-      while (next < totalJobs && !stopFlag) {
-        const a = apis[next++ % apis.length];
+      while (!stopFlag) {
+        const a = pickApi();
+        if (!a) {
+          const anyLeft = apis.some(x => !x.failedOut && (x.ok + x.inflight) < count);
+          if (!anyLeft) break;
+          await sleep(50); continue;
+        }
+        a.inflight++;
         const r = await callOnce(a);
-        a.done++; doneJobs++;
-        if (r.ok) { a.ok++; okJobs++; } else { a.err++; errJobs++; }
+        a.inflight--;
+        a.attempts++;
+        if (r.ok) {
+          a.ok++; okJobs++;
+        } else {
+          a.err++; errJobs++;
+          log(`API ${apis.indexOf(a) + 1} try#${a.attempts}: ${r.info} → retry`, "err");
+          if (a.err >= maxFailPerApi && a.ok < count) { a.failedOut = true; log(`API ${apis.indexOf(a) + 1}: bahut fail (${a.err}), ${a.ok}/${count} par chhod diya`, "warn"); }
+        }
+        a.done = a.ok;
         updateApiUI(a, count, r.info);
         updateTotal();
-        if (!r.ok) log(`API ${apis.indexOf(a) + 1} #${a.done}: ${r.info}`, "err");
-        if (delay) await sleep(delay);
+        if (delay && !stopFlag) await sleep(delay);
       }
     }
-    await Promise.all(Array.from({ length: Math.min(threads, totalJobs) }, worker));
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(threads, apis.length * 4)) }, worker));
 
     clearInterval(timer);
     running = false;
     $("startBtn").disabled = false; $("stopBtn").disabled = true; $("addBtn").disabled = false;
     updateTotal();
     const secs = Math.round((Date.now() - startedAt) / 1000);
-    log(stopFlag ? `Stopped at ${doneJobs}/${totalJobs}` : `Finished ✔ ${okJobs} ok, ✖ ${errJobs} failed in ${secs}s`,
-        stopFlag ? "warn" : "ok");
+    const bad = apis.filter(a => a.ok < count).length;
+    log(stopFlag ? `Ruk gaya: ✔ ${okJobs}/${totalJobs} success` :
+        (bad ? `Done: ✔ ${okJobs}/${totalJobs} success — ${bad} API poore nahi ho paaye (retry cap hit)` :
+         `Finished ✅ 100% — har API ${count} success (fails retried), total ${okJobs} in ${secs}s`),
+        stopFlag ? "warn" : (bad ? "warn" : "ok"));
   };
 
   $("stopBtn").onclick = () => { stopFlag = true; log("Stopping…", "warn"); };
