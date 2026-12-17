@@ -1,6 +1,5 @@
 // LEGEND CHEATS - UID API Caller (Free Fire likes/info). TeleBotHost command ka naam: *
-// Sirf ADMINS use kar sakte hain; baaki kisi ko reply nahi.
-// count = SUCCESSFUL calls; fail hui call retry hoti hai jab tak har API ke count success na ho (100%).
+// Sirf ADMINS use kar sakte hain; baaki kisi ko reply nahi. (Simple version)
 const APIS = [
   // Yahan apni APIs daalein — quotes ("") ke andar. {uid}/PLAYER_UID/uid= khud fill ho jayega.
   "",
@@ -16,7 +15,7 @@ const DELAY_MS = 10;
 const RUN_LIMIT_MS = 25000;
 const MAX_CHAINS = 2000;
 const ALIVE_MS = 20000;
-const JOB_VERSION = 7;
+const JOB_VERSION = 8;
 const PROGRESS_MS = 2500;
 const MAX_SHOW = 15;
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -26,12 +25,11 @@ const B_UID = "🆔 UID", B_START = "🚀 Start", B_STOP = "⏹ Stop", B_TEST = 
 const MENU = { keyboard: [[{ text: B_UID }, { text: B_START }], [{ text: B_STOP }, { text: B_TEST }], [{ text: B_HELP }]], resize_keyboard: true };
 const HELP = "<b>LEGEND CHEATS — UID API Caller</b>\n\n" +
   "1️⃣ 🆔 UID dabayein → player UID bhejein.\n" +
-  "2️⃣ 🚀 Start dabayein → kitne success chahiye (count) likhein.\n" +
-  "APIs code ke andar hain; UID har API mein khud lag jata hai.\n" +
-  "Fail hui call retry hoti hai — 100% success tak.\n\n" +
+  "2️⃣ 🚀 Start dabayein → count likhein.\n" +
+  "3️⃣ 🧪 Test se dekh lo API jawab de rahi hai ya nahi.\n\n" +
   "Commands: /uid 123 · /run 100 · /test · /stop";
 const T_UID = "🆔 Player UID bhejein (jaise 123456789):";
-const T_COUNT = "🔢 Har API ke kitne SUCCESS chahiye? Number likhein (jaise 100):";
+const T_COUNT = "🔢 Har API kitni baar call karni hai? Number likhein (jaise 100):";
 const TEMPLATES = APIS.map(function (u) { return String(u).trim(); }).filter(function (u) { return /^https?:\/\//i.test(u); });
 function fillUid(tpl, uid) {
   const v = encodeURIComponent(uid);
@@ -64,18 +62,14 @@ async function menu(chatId) {
     "UID: <b>" + (uid ? esc(uid) : "— abhi set nahi —") + "</b>\n\n" +
     "🆔 UID dabayein, phir 🚀 Start.", MENU);
 }
-function needsMore(job) { return job.per.some(function (a) { return !a.failedOut && a.ok < job.count; }); }
 function progressText(job, note) {
-  const pct = job.total ? Math.min(100, Math.floor(job.ok * 100 / job.total)) : 0;
+  const pct = job.total ? Math.floor(job.done * 100 / job.total) : 0;
   const bar = "█".repeat(Math.floor(pct / 10)) + "░".repeat(10 - Math.floor(pct / 10));
-  let head;
-  if (job.finished) head = job.stopped ? "⏹ <b>Ruk gaya</b>" : (job.ok >= job.total ? "✅ <b>Mukammal! 100%</b>" : "⚠️ <b>Done — kuch API retry-cap tak fail</b>");
-  else head = "🚀 <b>Chal raha hai... (fail → retry)</b>";
+  const head = job.finished ? (job.stopped ? "⏹ <b>Ruk gaya</b>" : "✅ <b>Mukammal!</b>") : "🚀 <b>Chal raha hai...</b>";
   const lines = [head, "🆔 UID: <b>" + esc(job.uid) + "</b>", "<code>[" + bar + "] " + pct + "%</code>",
-    "✔ " + job.ok + " / " + job.total + "   ✖ " + job.err + " fail", ""];
+    job.done + " / " + job.total + "   ✔ " + job.ok + "   ✖ " + job.err, ""];
   job.per.slice(0, MAX_SHOW).forEach(function (a, i) {
-    const st = a.failedOut ? "gave up" : (a.ok >= job.count ? "done ✅" : "…");
-    lines.push("<b>API " + (i + 1) + ":</b> ✔" + a.ok + "/" + job.count + " ✖" + a.err + " " + st + " <i>" + esc(a.last) + "</i>");
+    lines.push("<b>API " + (i + 1) + ":</b> " + a.done + "/" + job.count + " ✔" + a.ok + " ✖" + a.err + " <i>" + esc(a.last) + "</i>");
   });
   if (job.per.length > MAX_SHOW) lines.push("... aur " + (job.per.length - MAX_SHOW) + " APIs");
   if (note) lines.push("", note);
@@ -94,8 +88,7 @@ async function callOnce(url) {
   const t0 = Date.now();
   try {
     const r = await readResponse(await fetch(url, { method: "GET", headers: BROWSER_HEADERS }));
-    let ok = r.status == null ? true : (r.status >= 200 && r.status < 400);
-    if (ok && r.body) { try { const j = JSON.parse(r.body); if (j && (j.success === false || j.status === "error" || j.error)) ok = false; } catch (e) { } }
+    const ok = r.status == null ? true : (r.status >= 200 && r.status < 400);
     const snippet = r.body.replace(/\s+/g, " ").slice(0, 60);
     return { ok: ok, info: "HTTP " + (r.status == null ? "?" : r.status) + " " + (Date.now() - t0) + "ms · " + snippet };
   } catch (e) { return { ok: false, info: "ERROR: " + String((e && e.message) || e).slice(0, 60) }; }
@@ -126,13 +119,13 @@ async function startJob(chatId, count) {
     return send(chatId, "⏳ Ek kaam pehle se chal raha hai. ⏹ Stop dabayein ya intezar karein.");
   }
   const job = {
-    uid: uid, count: count, total: apis.length * count, done: 0, ok: 0, err: 0, rr: 0,
-    per: apis.map(function (u) { return { url: u, ok: 0, err: 0, attempts: 0, inflight: 0, failedOut: false, last: "" }; }),
+    uid: uid, count: count, total: apis.length * count, next: 0, done: 0, ok: 0, err: 0,
+    per: apis.map(function (u) { return { url: u, done: 0, ok: 0, err: 0, last: "" }; }),
     finished: false, stopped: false, mid: null, busyUntil: 0, v: JOB_VERSION, resumes: 0,
-    threads: THREADS, delay: DELAY_MS, maxFail: Math.max(30, count * 4)
+    threads: THREADS, delay: DELAY_MS
   };
   job.mid = await send(chatId, "🚀 Start: " + apis.length + " API × " + count + " = <b>" + job.total +
-    "</b> SUCCESS target\n🆔 UID: <b>" + esc(uid) + "</b>\n⚡ " + job.threads + " parallel · fail → retry");
+    "</b> calls\n🆔 UID: <b>" + esc(uid) + "</b>\n⚡ " + job.threads + " parallel · ⏱ " + job.delay + " ms");
   await db.bot.set("stop:" + chatId, false);
   await runJob(chatId, job);
 }
@@ -149,40 +142,26 @@ async function runJob(chatId, job) {
     if (now - lastStopCheck > 1500) { lastStopCheck = now; if (await db.bot.get("stop:" + chatId, false)) stopped = true; }
     if (now - lastEdit > PROGRESS_MS) {
       lastEdit = now; job.busyUntil = now + ALIVE_MS;
-      job.done = job.ok;
       await db.bot.set("job:" + chatId, job);
       await edit(chatId, job.mid, progressText(job));
     }
   }
-  function pick() {
-    for (let k = 0; k < n; k++) {
-      const a = job.per[job.rr++ % n];
-      if (a.failedOut) continue;
-      if ((a.ok + a.inflight) < job.count) return a;
-    }
-    return null;
-  }
   async function worker() {
-    while (!stopped && Date.now() - started < RUN_LIMIT_MS) {
-      const a = pick();
-      if (!a) { if (!needsMore(job)) break; await sleep(40); continue; }
-      a.inflight++;
+    while (!stopped && job.next < job.total && Date.now() - started < RUN_LIMIT_MS) {
+      const a = job.per[job.next % n];
+      job.next++;
       const r = await callOnce(a.url);
-      a.inflight--; a.attempts++; a.last = r.info;
-      if (r.ok) { a.ok++; job.ok++; }
-      else { a.err++; job.err++; if (a.err >= job.maxFail && a.ok < job.count) a.failedOut = true; }
-      job.done = job.ok;
+      job.done++; a.done++; a.last = r.info;
+      if (r.ok) { job.ok++; a.ok++; } else { job.err++; a.err++; }
       await tick();
       if (job.delay > 0) await sleep(job.delay);
     }
   }
-  const nw = Math.max(1, Math.min(job.threads || THREADS, job.total - job.ok));
   const workers = [];
-  for (let i = 0; i < nw; i++) workers.push(worker());
+  for (let i = 0; i < Math.min(job.threads || THREADS, job.total - job.next); i++) workers.push(worker());
   await Promise.all(workers);
   job.busyUntil = 0;
-  job.done = job.ok;
-  if (stopped || !needsMore(job)) {
+  if (stopped || job.done >= job.total) {
     job.finished = true; job.stopped = stopped;
     await db.bot.set("job:" + chatId, job);
     await edit(chatId, job.mid, progressText(job));
