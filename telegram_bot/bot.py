@@ -162,29 +162,41 @@ def api_list_text(cfg):
 
 class Job:
     def __init__(self, apis, count, threads, delay):
-        self.apis = [{"url": u, "done": 0, "ok": 0, "err": 0, "last": ""} for u in apis]
+        self.apis = [{"url": u, "ok": 0, "err": 0, "attempts": 0, "inflight": 0,
+                      "failed_out": False, "last": ""} for u in apis]
         self.count = count
-        self.total = len(apis) * count
-        self.threads = max(1, min(MAX_THREADS, threads, self.total))
+        self.total = len(apis) * count            # SUCCESS target (100%)
+        self.threads = max(1, min(MAX_THREADS, threads, max(1, self.total)))
         self.delay = delay
-        self.next = 0
-        self.done = self.ok = self.err = 0
+        self.max_fail = max(30, count * 4)         # retry cap per API (infinite loop se bachne ke liye)
+        self.rr = 0
+        self.ok = self.err = 0
         self.stopped = False
         self.started = time.time()
         self.finished = None
 
+    @property
+    def done(self):
+        return self.ok
+
     def progress_text(self):
-        pct = int(self.done * 100 / self.total) if self.total else 0
+        pct = min(100, int(self.ok * 100 / self.total)) if self.total else 0
         bar = "█" * (pct // 10) + "░" * (10 - pct // 10)
         secs = int((self.finished or time.time()) - self.started)
         if self.finished:
-            head = "⏹ <b>Ruk gaya</b>" if self.stopped else "✅ <b>Mukammal!</b>"
+            if self.stopped:
+                head = "⏹ <b>Ruk gaya</b>"
+            elif self.ok >= self.total:
+                head = "✅ <b>Mukammal! 100%</b>"
+            else:
+                head = "⚠️ <b>Done — kuch API retry-cap tak fail</b>"
         else:
-            head = "🚀 <b>Chal raha hai...</b>"
+            head = "🚀 <b>Chal raha hai... (fail → retry)</b>"
         lines = [head, f"<code>[{bar}] {pct}%</code>",
-                 f"{self.done} / {self.total}   ✔ {self.ok}   ✖ {self.err}   ⏱ {secs}s", ""]
+                 f"✔ {self.ok} / {self.total}   ✖ {self.err} fail   ⏱ {secs}s", ""]
         for i, a in enumerate(self.apis[:15]):
-            lines.append(f"<b>API {i + 1}:</b> {a['done']}/{self.count} ✔{a['ok']} ✖{a['err']} "
+            st = "gave up" if a["failed_out"] else ("done ✅" if a["ok"] >= self.count else "…")
+            lines.append(f"<b>API {i + 1}:</b> ✔{a['ok']}/{self.count} ✖{a['err']} {st} "
                          f"<i>{esc(a['last'])}</i>")
         if len(self.apis) > 15:
             lines.append(f"... aur {len(self.apis) - 15} APIs")
@@ -209,22 +221,42 @@ async def execute(job):
     headers = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) LDC-MultiAPI/1.0"}
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, limits=limits, headers=headers,
                                  follow_redirects=True) as session:
+        n = len(job.apis)
+
+        def pick():
+            # round-robin: woh API jise abhi aur SUCCESS chahiye (ok + inflight < count) aur jo fail-out nahi hui
+            for _ in range(n):
+                a = job.apis[job.rr % n]
+                job.rr += 1
+                if a["failed_out"]:
+                    continue
+                if (a["ok"] + a["inflight"]) < job.count:
+                    return a
+            return None
+
         async def worker():
-            n = len(job.apis)
-            while not job.stopped and job.next < job.total:
-                api = job.apis[job.next % n]
-                job.next += 1
+            while not job.stopped:
+                api = pick()
+                if api is None:
+                    if not any((not a["failed_out"]) and (a["ok"] + a["inflight"]) < job.count
+                               for a in job.apis):
+                        break
+                    await asyncio.sleep(0.05)
+                    continue
+                api["inflight"] += 1
                 ok, info = await call_api(session, api)
-                api["done"] += 1
+                api["inflight"] -= 1
+                api["attempts"] += 1
                 api["last"] = info
-                job.done += 1
                 if ok:
                     api["ok"] += 1
                     job.ok += 1
                 else:
                     api["err"] += 1
                     job.err += 1
-                if job.delay:
+                    if api["err"] >= job.max_fail and api["ok"] < job.count:
+                        api["failed_out"] = True   # bahut fail — chhod do, baaki chalte rahein
+                if job.delay and not job.stopped:
                     await asyncio.sleep(job.delay / 1000)
 
         await asyncio.gather(*(worker() for _ in range(job.threads)))
@@ -259,7 +291,8 @@ async def start_job(event, count):
     job = Job(cfg["apis"], count, cfg["threads"], cfg["delay"])
     JOBS[chat_id] = job
     msg = await event.respond(
-        f"🚀 Start: {len(job.apis)} API × {count} = <b>{job.total}</b> calls ({job.threads} parallel)",
+        f"🚀 Start: {len(job.apis)} API × {count} = <b>{job.total}</b> SUCCESS target "
+        f"({job.threads} parallel · fail → retry)",
         parse_mode="html", buttons=STOP_BTN)
 
     async def runner():
